@@ -39,6 +39,10 @@ import android.widget.Toast;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.OutputStream;
+import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
 
 public class MainActivity extends Activity {
     private static final String START = "https://claude.ai/artifact/VbXGUpKKowM9LNwWgq1nKC";
@@ -259,6 +263,24 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        /* Lädt ein Spotify-Albumcover und gibt es als data:-URL zurück (nur Spotify-Bildserver) */
+        @JavascriptInterface
+        public String fetchImage(String u) {
+            try {
+                URL url = new URL(u);
+                String h = url.getHost();
+                if (!"https".equals(url.getProtocol()) || !(h.equals("i.scdn.co") || h.endsWith(".scdn.co") || h.endsWith(".spotifycdn.com"))) return "";
+                HttpURLConnection c = (HttpURLConnection) url.openConnection();
+                c.setConnectTimeout(4000); c.setReadTimeout(5000);
+                if (c.getResponseCode() != 200) return "";
+                String type = c.getContentType(); if (type == null || !type.startsWith("image/")) type = "image/jpeg";
+                InputStream in = c.getInputStream(); ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                byte[] buf = new byte[8192]; int n, tot = 0;
+                while ((n = in.read(buf)) > 0) { tot += n; if (tot > 1500000) { in.close(); return ""; } bo.write(buf, 0, n); }
+                in.close(); c.disconnect();
+                return "data:" + type.split(";")[0] + ";base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
+            } catch (Exception e) { return ""; }
+        }
         @JavascriptInterface
         public String voiceCaps() { return "{\"listen\":true,\"speak\":" + ttsReady + "}"; }
         @JavascriptInterface
