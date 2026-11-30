@@ -1,0 +1,26 @@
+{
+  "name": "lesesaal",
+  "productName": "Lesesaal",
+  "version": "3.1.0",
+  "description": "Lesesaal – Lesen, Lernen und Mentor mit Claude",
+  "main": "main.js",
+  "author": "Lesesaal",
+  "license": "UNLICENSED",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder --win portable nsis --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "33.2.1",
+    "electron-builder": "25.1.8"
+  },
+  "build": {
+    "appId": "de.lesesaal.desktop",
+    "productName": "Lesesaal",
+    "files": ["main.js", "preload.js", "icon.png"],
+    "directories": { "output": "dist" },
+    "win": { "icon": "icon.png", "artifactName": "Lesesaal-${arch}-${version}-${target}.${ext}" },
+    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Lesesaal-Setup.${ext}", "shortcutName": "Lesesaal" },
+    "portable": { "artifactName": "Lesesaal-PC.${ext}" }
+  }
+}

@@ -1,0 +1,41 @@
+name: PC-App bauen
+
+on:
+  push:
+    branches: [ main ]
+    paths: [ 'desktop/**', '.github/workflows/desktop.yml' ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        working-directory: desktop
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Abhängigkeiten
+        run: npm install --no-audit --no-fund
+      - name: Windows-App bauen
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: npm run dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Lesesaal-PC
+          path: |
+            desktop/dist/Lesesaal-Setup.exe
+            desktop/dist/Lesesaal-PC.exe
+      - name: Als Release „pc“ veröffentlichen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release delete pc --yes --cleanup-tag || true
+          gh release create pc dist/Lesesaal-Setup.exe dist/Lesesaal-PC.exe --title "Lesesaal für Windows" --notes "Lesesaal-Setup.exe installiert die App (Startmenü + Desktop). Lesesaal-PC.exe startet ohne Installation."
