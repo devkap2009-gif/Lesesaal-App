@@ -1,4 +1,4 @@
-// Stellt der Lesesaal-Seite dieselbe Brücke bereit wie die Android-App –
+// Stellt der Lumen-Seite dieselbe Brücke bereit wie die Android-App –
 // aber nur das Laden von Spotify-Covern und nur auf claude.ai-Seiten.
 const { contextBridge, ipcRenderer } = require('electron');
 const h = location.hostname;
@@ -8,6 +8,7 @@ if (allowed) {
     contextBridge.exposeInMainWorld('LesesaalAndroid', {
       fetchImage: u => ipcRenderer.sendSync('fetch-image', String(u || '')),
       voiceCaps: () => '{"listen":false,"speak":false}',
+      openLogin: () => ipcRenderer.send('open-login'),
       desktop: true
     });
   } catch (e) { /* Seite ohne Brücke */ }

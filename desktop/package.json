@@ -1,10 +1,10 @@
 {
   "name": "lesesaal",
-  "productName": "Lesesaal",
-  "version": "3.1.0",
-  "description": "Lesesaal – Lesen, Lernen und Mentor mit Claude",
+  "productName": "Lumen",
+  "version": "3.2.0",
+  "description": "Lumen – Lernen, Planen und dein AI Assistent mit Claude",
   "main": "main.js",
-  "author": "Lesesaal",
+  "author": "Lumen",
   "license": "UNLICENSED",
   "scripts": {
     "start": "electron .",
@@ -16,11 +16,28 @@
   },
   "build": {
     "appId": "de.lesesaal.desktop",
-    "productName": "Lesesaal",
-    "files": ["main.js", "preload.js", "icon.png"],
-    "directories": { "output": "dist" },
-    "win": { "icon": "icon.png", "artifactName": "Lesesaal-${arch}-${version}-${target}.${ext}" },
-    "nsis": { "oneClick": true, "perMachine": false, "artifactName": "Lesesaal-Setup.${ext}", "shortcutName": "Lesesaal" },
-    "portable": { "artifactName": "Lesesaal-PC.${ext}" }
+    "productName": "Lumen",
+    "files": [
+      "main.js",
+      "preload.js",
+      "fullscreen.js",
+      "icon.png"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "icon": "icon.png",
+      "artifactName": "Lumen-${arch}-${version}-${target}.${ext}"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "Lumen-Setup.${ext}",
+      "shortcutName": "Lumen"
+    },
+    "portable": {
+      "artifactName": "Lumen-PC.${ext}"
+    }
   }
 }

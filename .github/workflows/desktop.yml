@@ -28,14 +28,14 @@ jobs:
         run: npm run dist
       - uses: actions/upload-artifact@v4
         with:
-          name: Lesesaal-PC
+          name: Lumen-PC
           path: |
-            desktop/dist/Lesesaal-Setup.exe
-            desktop/dist/Lesesaal-PC.exe
+            desktop/dist/Lumen-Setup.exe
+            desktop/dist/Lumen-PC.exe
       - name: Als Release „pc“ veröffentlichen
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           gh release delete pc --yes --cleanup-tag || true
-          gh release create pc dist/Lesesaal-Setup.exe dist/Lesesaal-PC.exe --title "Lesesaal für Windows" --notes "Lesesaal-Setup.exe installiert die App (Startmenü + Desktop). Lesesaal-PC.exe startet ohne Installation."
+          gh release create pc dist/Lumen-Setup.exe dist/Lumen-PC.exe --title "Lumen für Windows" --notes "Lumen-Setup.exe installiert die App (Startmenü + Desktop). Lumen-PC.exe startet ohne Installation."

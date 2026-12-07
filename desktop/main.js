@@ -1,7 +1,10 @@
-// Lesesaal für Windows – öffnet die App von claude.ai in einem eigenen Fenster
+// Lumen für Windows – öffnet die App von claude.ai in einem eigenen Fenster
 // und lädt Spotify-Cover (die claude.ai im Browser blockiert).
 const { app, BrowserWindow, ipcMain, net, shell, Menu, clipboard, session, dialog } = require('electron');
 const path = require('path');
+const fs = require('fs');
+const FULLSCREEN_JS = fs.readFileSync(path.join(__dirname, 'fullscreen.js'), 'utf8');
+let inLogin = false;
 
 const START = 'https://claude.ai/artifact/VbXGUpKKowM9LNwWgq1nKC';
 const COVER_HOSTS = h => h === 'i.scdn.co' || h.endsWith('.scdn.co') || h.endsWith('.spotifycdn.com');
@@ -27,6 +30,7 @@ async function fetchCover(u) {
   } catch { return ''; }
 }
 // synchroner Aufruf aus der Seite (wie in der Android-App)
+ipcMain.on('open-login', () => { inLogin = true; if (win) win.loadURL('https://claude.ai/login'); });
 ipcMain.on('fetch-image', (e, u) => { fetchCover(String(u || '')).then(d => { e.returnValue = d; }).catch(() => { e.returnValue = ''; }); });
 
 function pasteLogin() {
@@ -38,11 +42,21 @@ function pasteLogin() {
 function createWindow() {
   win = new BrowserWindow({
     width: 1440, height: 920, minWidth: 900, minHeight: 600,
-    backgroundColor: '#000000', title: 'Lesesaal', autoHideMenuBar: true,
+    backgroundColor: '#000000', title: 'Lumen', autoHideMenuBar: true,
     icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, nodeIntegrationInSubFrames: true, sandbox: false, spellcheck: true }
   });
   win.loadURL(START);
+  const inject = () => { const u = win.webContents.getURL(); if (INTERNAL(u)) win.webContents.executeJavaScript(FULLSCREEN_JS).catch(() => {}); };
+  const afterNav = (url) => {
+    const login = /claude\.ai\/(login|magic-link|onboarding)/.test(url);
+    if (login) inLogin = true;
+    else if (inLogin && /claude\.ai/.test(url) && !/\/artifact\//.test(url)) { inLogin = false; win.loadURL(START); return; }
+    inject();
+  };
+  win.webContents.on('did-finish-load', () => afterNav(win.webContents.getURL()));
+  win.webContents.on('did-navigate-in-page', (e, url, isMain) => { if (isMain) afterNav(url); });
+  win.on('page-title-updated', e => { e.preventDefault(); win.setTitle('Lumen'); });
   // fremde Links im Standardbrowser, claude.ai-Fenster (z. B. Anmeldung) in der App
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (INTERNAL(url)) return { action: 'allow', overrideBrowserWindowOptions: { backgroundColor: '#000000', autoHideMenuBar: true } };
@@ -50,9 +64,11 @@ function createWindow() {
   });
   win.webContents.on('will-navigate', (e, url) => { if (!INTERNAL(url) && !/accounts\.google\.com|appleid\.apple\.com/.test(url)) { e.preventDefault(); shell.openExternal(url); } });
   Menu.setApplicationMenu(Menu.buildFromTemplate([
-    { label: 'Lesesaal', submenu: [
+    { label: 'Lumen', submenu: [
       { label: 'Startseite', accelerator: 'Alt+Home', click: () => win.loadURL(START) },
       { label: 'Login-Link einfügen', accelerator: 'Ctrl+Shift+L', click: pasteLogin },
+      { label: 'Bei Claude anmelden', click: () => { inLogin = true; win.loadURL('https://claude.ai/login'); } },
+      { label: 'claude.ai-Leiste zeigen/verstecken', accelerator: 'Ctrl+Shift+B', click: () => win.webContents.executeJavaScript('window.__lumenOff=!window.__lumenOff').catch(() => {}) },
       { type: 'separator' },
       { role: 'reload', label: 'Neu laden' }, { role: 'togglefullscreen', label: 'Vollbild' },
       { role: 'zoomIn', label: 'Größer' }, { role: 'zoomOut', label: 'Kleiner' }, { role: 'resetZoom', label: 'Normale Größe' },
