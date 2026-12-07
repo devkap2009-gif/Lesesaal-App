@@ -45,6 +45,9 @@ import java.net.HttpURLConnection;
 import java.net.URL;
 
 public class MainActivity extends Activity {
+    /** Lumen im Vollbild: das Artefakt-Fenster überdeckt die claude.ai-Leiste. */
+    static final String FULLSCREEN_JS = "(function(){if(window.__lumenFS)return;window.__lumenFS=1;var st=document.createElement('style');st.textContent='html,body{background:#000!important;overflow:hidden!important}';var P=['position','fixed'],S=function(e,k,v){e.style.setProperty(k,v,'important')};function fix(){if(!/\\/artifact\\//.test(location.pathname))return;var best=null,area=0;document.querySelectorAll('iframe').forEach(function(f){var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>area){area=a;best=f}});if(!best||area<40000)return;if(!st.isConnected)(document.head||document.documentElement).appendChild(st);var p=best.parentElement;while(p&&p!==document.documentElement){S(p,'transform','none');S(p,'filter','none');S(p,'contain','none');S(p,'will-change','auto');S(p,'backdrop-filter','none');p=p.parentElement}S(best,'position','fixed');S(best,'top','0');S(best,'left','0');S(best,'right','0');S(best,'bottom','0');S(best,'width','100vw');S(best,'height','100%');S(best,'max-width','none');S(best,'max-height','none');S(best,'margin','0');S(best,'border','0');S(best,'border-radius','0');S(best,'z-index','2147483646');S(best,'background','#000')}new MutationObserver(fix).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});setInterval(fix,1200);fix()})();";
+
     private static final String START = "https://claude.ai/artifact/VbXGUpKKowM9LNwWgq1nKC";
     private static final int FILE_REQ = 41;
     private static final int VOICE_REQ = 42;
@@ -116,6 +119,7 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 CookieManager.getInstance().flush();
                 updateLoginButton(url);
+                if (url != null && url.contains("claude.ai")) view.evaluateJavascript(FULLSCREEN_JS, null);
             }
         });
         web.setWebChromeClient(new WebChromeClient() {
