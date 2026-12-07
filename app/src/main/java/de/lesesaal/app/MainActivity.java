@@ -46,7 +46,7 @@ import java.net.URL;
 
 public class MainActivity extends Activity {
     /** Lumen im Vollbild: das Artefakt-Fenster überdeckt die claude.ai-Leiste. */
-    static final String FULLSCREEN_JS = "(function(){if(window.__lumenFS)return;window.__lumenFS=1;var st=document.createElement('style');st.textContent='html,body{background:#000!important;overflow:hidden!important}';var P=['position','fixed'],S=function(e,k,v){e.style.setProperty(k,v,'important')};function fix(){if(!/\\/artifact\\//.test(location.pathname))return;var best=null,area=0;document.querySelectorAll('iframe').forEach(function(f){var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>area){area=a;best=f}});if(!best||area<40000)return;var dlg=[].some.call(document.querySelectorAll('[role=dialog],[role=alertdialog],[aria-modal=true],[data-radix-popper-content-wrapper]'),function(d){if(best.contains(d)||d.contains(best))return false;var r=d.getBoundingClientRect();return r.width>40&&r.height>40&&getComputedStyle(d).visibility!=='hidden'});if(dlg){S(best,'z-index','0');S(best,'visibility','hidden');return}S(best,'visibility','visible');if(!st.isConnected)(document.head||document.documentElement).appendChild(st);var p=best.parentElement;while(p&&p!==document.documentElement){S(p,'transform','none');S(p,'filter','none');S(p,'contain','none');S(p,'will-change','auto');S(p,'backdrop-filter','none');p=p.parentElement}S(best,'position','fixed');S(best,'top','0');S(best,'left','0');S(best,'right','0');S(best,'bottom','0');S(best,'width','100vw');S(best,'height','100%');S(best,'max-width','none');S(best,'max-height','none');S(best,'margin','0');S(best,'border','0');S(best,'border-radius','0');S(best,'z-index','2147483646');S(best,'background','#000')}new MutationObserver(fix).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});setInterval(fix,1200);fix()})();";
+    static final String FULLSCREEN_JS = "(function(){if(window.__lumenFS)return;window.__lumenFS=1;var st=document.createElement('style');st.textContent='html,body{background:#000!important;overflow:hidden!important}';var P=['position','fixed'],S=function(e,k,v){e.style.setProperty(k,v,'important')};function fix(){if(!/\\/artifact\\//.test(location.pathname))return;var best=null,area=0;document.querySelectorAll('iframe').forEach(function(f){var r=f.getBoundingClientRect(),a=r.width*r.height;if(a>area){area=a;best=f}});if(!best||area<40000)return;var lg=[].some.call(document.querySelectorAll('a,button'),function(e){if(best.contains(e))return false;var t=(e.textContent||'').trim();if(!/^(log ?in|sign ?in|sign ?up|anmelden|registrieren|einloggen|try claude|claude testen)$/i.test(t))return false;var r=e.getBoundingClientRect();return r.width>0&&r.height>0});if(lg){['position','top','left','right','bottom','width','height','z-index','visibility'].forEach(function(k){best.style.removeProperty(k)});if(st.isConnected)st.remove();return}var dlg=[].some.call(document.querySelectorAll('[role=dialog],[role=alertdialog],[aria-modal=true],[data-radix-popper-content-wrapper]'),function(d){if(best.contains(d)||d.contains(best))return false;var r=d.getBoundingClientRect();return r.width>40&&r.height>40&&getComputedStyle(d).visibility!=='hidden'});if(dlg){S(best,'z-index','0');S(best,'visibility','hidden');return}S(best,'visibility','visible');if(!st.isConnected)(document.head||document.documentElement).appendChild(st);var p=best.parentElement;while(p&&p!==document.documentElement){S(p,'transform','none');S(p,'filter','none');S(p,'contain','none');S(p,'will-change','auto');S(p,'backdrop-filter','none');p=p.parentElement}S(best,'position','fixed');S(best,'top','0');S(best,'left','0');S(best,'right','0');S(best,'bottom','0');S(best,'width','100vw');S(best,'height','100%');S(best,'max-width','none');S(best,'max-height','none');S(best,'margin','0');S(best,'border','0');S(best,'border-radius','0');S(best,'z-index','2147483646');S(best,'background','#000')}new MutationObserver(fix).observe(document.documentElement,{subtree:true,childList:true,attributes:true,attributeFilter:['style','class']});setInterval(fix,1200);fix()})();";
 
     private static final String START = "https://claude.ai/artifact/VbXGUpKKowM9LNwWgq1nKC";
     private static final int FILE_REQ = 41;
@@ -58,6 +58,7 @@ public class MainActivity extends Activity {
     private volatile boolean ttsBusy = false;
     private WebView web;
     private Button loginBtn;
+    private boolean inLogin = false;
     private ValueCallback<Uri[]> fileCb;
 
     @Override
@@ -203,6 +204,8 @@ public class MainActivity extends Activity {
     private void updateLoginButton(String url) {
         boolean login = url != null && (url.contains("claude.ai/login") || url.contains("claude.ai/magic-link") || url.contains("claude.ai/onboarding"));
         loginBtn.setVisibility(login ? View.VISIBLE : View.GONE);
+        if (login) inLogin = true;
+        else if (inLogin && url != null && url.contains("claude.ai") && !url.contains("/artifact/")) { inLogin = false; web.loadUrl(START); }
     }
 
     private void pasteLoginLink() {
@@ -285,6 +288,8 @@ public class MainActivity extends Activity {
                 return "data:" + type.split(";")[0] + ";base64," + Base64.encodeToString(bo.toByteArray(), Base64.NO_WRAP);
             } catch (Exception e) { return ""; }
         }
+        @JavascriptInterface
+        public void openLogin() { runOnUiThread(() -> { inLogin = true; web.loadUrl("https://claude.ai/login"); }); }
         @JavascriptInterface
         public String voiceCaps() { return "{\"listen\":true,\"speak\":" + ttsReady + "}"; }
         @JavascriptInterface
