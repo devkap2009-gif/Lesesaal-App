@@ -106,6 +106,8 @@ public class MainActivity extends Activity {
         s.setJavaScriptCanOpenWindowsAutomatically(true);
         s.setLoadWithOverviewMode(true);
         s.setUseWideViewPort(true);
+        s.setCacheMode(WebSettings.LOAD_NO_CACHE);
+        web.clearCache(true);
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
         cm.setAcceptThirdPartyCookies(web, true);
@@ -166,8 +168,7 @@ public class MainActivity extends Activity {
         });
 
         Uri data = getIntent() != null ? getIntent().getData() : null;
-        if (state != null) web.restoreState(state);
-        else web.loadUrl(data != null && isInternal(data) ? data.toString() : START);
+        web.loadUrl(data != null && isInternal(data) ? data.toString() : START);
     }
 
     private boolean isInternal(Uri u) {
@@ -257,10 +258,27 @@ public class MainActivity extends Activity {
         web.saveState(out);
     }
 
+    private long pausedAt = 0;
+
     @Override
     protected void onPause() {
         super.onPause();
+        pausedAt = System.currentTimeMillis();
         CookieManager.getInstance().flush();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        /* Nach >5 Min im Hintergrund neu laden, damit Updates ankommen */
+        if (pausedAt > 0 && System.currentTimeMillis() - pausedAt > 5 * 60 * 1000 && !inLogin && fileCb == null) {
+            String u = web.getUrl();
+            if (u == null || u.contains("/artifact/")) { web.clearCache(true); web.loadUrl(START); }
+        }
+    }
+
+    private void hardReload() {
+        runOnUiThread(() -> { web.clearCache(true); web.loadUrl(START); });
     }
 
     @Override
@@ -270,6 +288,9 @@ public class MainActivity extends Activity {
     }
 
     private class Bridge {
+        @JavascriptInterface
+        public void reload() { hardReload(); }
+
         /* Lädt ein Spotify-Albumcover und gibt es als data:-URL zurück (nur Spotify-Bildserver) */
         @JavascriptInterface
         public String fetchImage(String u) {

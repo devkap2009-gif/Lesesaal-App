@@ -9,6 +9,7 @@ if (allowed) {
       fetchImage: u => ipcRenderer.sendSync('fetch-image', String(u || '')),
       voiceCaps: () => '{"listen":false,"speak":false}',
       openLogin: () => ipcRenderer.send('open-login'),
+      reload: () => ipcRenderer.send('hard-reload'),
       desktop: true
     });
   } catch (e) { /* Seite ohne Brücke */ }

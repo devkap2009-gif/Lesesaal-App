@@ -30,6 +30,7 @@ async function fetchCover(u) {
   } catch { return ''; }
 }
 // synchroner Aufruf aus der Seite (wie in der Android-App)
+ipcMain.on('hard-reload', () => { if (win) session.defaultSession.clearCache().then(() => win.loadURL(START)); });
 ipcMain.on('open-login', () => { inLogin = true; if (win) win.loadURL('https://claude.ai/login'); });
 ipcMain.on('fetch-image', (e, u) => { fetchCover(String(u || '')).then(d => { e.returnValue = d; }).catch(() => { e.returnValue = ''; }); });
 
@@ -70,7 +71,7 @@ function createWindow() {
       { label: 'Bei Claude anmelden', click: () => { inLogin = true; win.loadURL('https://claude.ai/login'); } },
       { label: 'claude.ai-Leiste zeigen/verstecken', accelerator: 'Ctrl+Shift+B', click: () => win.webContents.executeJavaScript('window.__lumenOff=!window.__lumenOff').catch(() => {}) },
       { type: 'separator' },
-      { role: 'reload', label: 'Neu laden' }, { role: 'togglefullscreen', label: 'Vollbild' },
+      { label: 'Neu laden (Update holen)', accelerator: 'Ctrl+R', click: () => session.defaultSession.clearCache().then(() => win.loadURL(START)) }, { role: 'togglefullscreen', label: 'Vollbild' },
       { role: 'zoomIn', label: 'Größer' }, { role: 'zoomOut', label: 'Kleiner' }, { role: 'resetZoom', label: 'Normale Größe' },
       { type: 'separator' }, { role: 'quit', label: 'Beenden' }
     ]},
@@ -85,7 +86,7 @@ app.whenReady().then(() => {
     const ok = ['media', 'clipboard-sanitized-write', 'fullscreen', 'notifications'].includes(perm) && INTERNAL(details.requestingUrl || wc.getURL());
     cb(ok);
   });
-  createWindow();
+  session.defaultSession.clearCache().finally(createWindow);
 });
 app.on('window-all-closed', () => app.quit());
 const lock = app.requestSingleInstanceLock();
