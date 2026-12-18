@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut android:shortcutId="tutor" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_tutor">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.lesesaal.app" android:targetClass="de.lesesaal.app.MainActivity" android:data="lumen://tutor" />
+    </shortcut>
+    <shortcut android:shortcutId="planer" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_planer">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.lesesaal.app" android:targetClass="de.lesesaal.app.MainActivity" android:data="lumen://planer" />
+    </shortcut>
+    <shortcut android:shortcutId="schach" android:enabled="true" android:icon="@mipmap/ic_launcher" android:shortcutShortLabel="@string/sc_schach">
+        <intent android:action="android.intent.action.VIEW" android:targetPackage="de.lesesaal.app" android:targetClass="de.lesesaal.app.MainActivity" android:data="lumen://schach" />
+    </shortcut>
+</shortcuts>

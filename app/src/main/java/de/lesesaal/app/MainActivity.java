@@ -34,6 +34,11 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.view.HapticFeedbackConstants;
 import android.widget.Toast;
 
 import java.io.File;
@@ -59,6 +64,9 @@ public class MainActivity extends Activity {
     private WebView web;
     private Button loginBtn;
     private boolean inLogin = false;
+    private View splash;
+    private volatile boolean appReady = false, canBack = false;
+    private volatile String pendingRoute = null;
     private ValueCallback<Uri[]> fileCb;
 
     @Override
@@ -84,6 +92,34 @@ public class MainActivity extends Activity {
         web = new WebView(this);
         web.setBackgroundColor(Color.parseColor("#000000"));
         root.addView(web, new FrameLayout.LayoutParams(-1, -1));
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        web.setVerticalScrollBarEnabled(false);
+        web.setHorizontalScrollBarEnabled(false);
+
+        /* Startbildschirm, bis Lumen geladen ist (claude.ai bleibt unsichtbar) */
+        float dp = getResources().getDisplayMetrics().density;
+        LinearLayout sp = new LinearLayout(this);
+        sp.setOrientation(LinearLayout.VERTICAL);
+        sp.setGravity(Gravity.CENTER);
+        sp.setBackgroundColor(Color.parseColor("#000000"));
+        sp.setClickable(true);
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.mipmap.ic_launcher);
+        sp.addView(logo, new LinearLayout.LayoutParams((int) (96 * dp), (int) (96 * dp)));
+        TextView name = new TextView(this);
+        name.setText("Lumen");
+        name.setTextColor(Color.parseColor("#EDEDED"));
+        name.setTextSize(26);
+        name.setLetterSpacing(0.04f);
+        name.setPadding(0, (int) (14 * dp), 0, (int) (22 * dp));
+        sp.addView(name, new LinearLayout.LayoutParams(-2, -2));
+        ProgressBar pb = new ProgressBar(this);
+        if (Build.VERSION.SDK_INT >= 21) pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#A07FF5")));
+        sp.addView(pb, new LinearLayout.LayoutParams((int) (28 * dp), (int) (28 * dp)));
+        splash = sp;
+        root.addView(sp, new FrameLayout.LayoutParams(-1, -1));
+        web.postDelayed(this::hideSplash, 15000);
+        readRoute(getIntent());
 
         loginBtn = new Button(this);
         loginBtn.setText("Login-Link einfügen");
@@ -205,6 +241,7 @@ public class MainActivity extends Activity {
     private void updateLoginButton(String url) {
         boolean login = url != null && (url.contains("claude.ai/login") || url.contains("claude.ai/magic-link") || url.contains("claude.ai/onboarding"));
         loginBtn.setVisibility(login ? View.VISIBLE : View.GONE);
+        if (url != null && !url.contains("/artifact/")) hideSplash();
         if (login) inLogin = true;
         else if (inLogin && url != null && url.contains("claude.ai") && !url.contains("/artifact/")) { inLogin = false; web.loadUrl(START); }
     }
@@ -221,7 +258,9 @@ public class MainActivity extends Activity {
     protected void onNewIntent(Intent intent) {
         super.onNewIntent(intent);
         Uri d = intent.getData();
-        if (d != null && isInternal(d)) web.loadUrl(d.toString());
+        readRoute(intent);
+        if (pendingRoute != null && appReady) sendRoute();
+        else if (d != null && isInternal(d)) web.loadUrl(d.toString());
     }
 
     @Override
@@ -248,8 +287,38 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
+        String u = web.getUrl();
+        if (u != null && u.contains("/artifact/")) {
+            /* Zurück innerhalb von Lumen (Dialog schließen, vorherige Seite) – sonst App in den Hintergrund wie eine echte App */
+            if (canBack) web.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenBack:1},'*')})()", null);
+            else moveTaskToBack(true);
+            return;
+        }
         if (web.canGoBack()) web.goBack();
-        else super.onBackPressed();
+        else web.loadUrl(START);
+    }
+
+    private void hideSplash() {
+        runOnUiThread(() -> {
+            if (splash == null || splash.getVisibility() != View.VISIBLE) return;
+            splash.animate().alpha(0f).setDuration(260).withEndAction(() -> splash.setVisibility(View.GONE)).start();
+        });
+    }
+
+    private void showSplash() {
+        runOnUiThread(() -> { if (splash == null) return; splash.setAlpha(1f); splash.setVisibility(View.VISIBLE); web.postDelayed(this::hideSplash, 15000); });
+    }
+
+    private void readRoute(Intent it) {
+        if (it == null) return;
+        String r = it.getStringExtra("route");
+        if (r == null && it.getData() != null && "lumen".equals(it.getData().getScheme())) r = it.getData().getHost();
+        if (r != null && r.matches("[a-z]{2,20}")) pendingRoute = r;
+    }
+
+    private void sendRoute() {
+        String r = pendingRoute; if (r == null) return; pendingRoute = null;
+        runOnUiThread(() -> web.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenRoute:'" + r + "'},'*')})()", null));
     }
 
     @Override
@@ -278,6 +347,7 @@ public class MainActivity extends Activity {
     }
 
     private void hardReload() {
+        appReady = false; showSplash();
         runOnUiThread(() -> { web.clearCache(true); web.loadUrl(START); });
     }
 
@@ -290,6 +360,19 @@ public class MainActivity extends Activity {
     private class Bridge {
         @JavascriptInterface
         public void reload() { hardReload(); }
+
+        /* Lumen meldet: fertig geladen → Startbildschirm ausblenden, wartende Route (Shortcut/Benachrichtigung) öffnen */
+        @JavascriptInterface
+        public void appReady() { appReady = true; hideSplash(); sendRoute(); }
+
+        @JavascriptInterface
+        public void setCanBack(boolean b) { canBack = b; }
+
+        @JavascriptInterface
+        public void haptic() { runOnUiThread(() -> web.performHapticFeedback(HapticFeedbackConstants.KEYBOARD_TAP)); }
+
+        @JavascriptInterface
+        public void exitApp() { runOnUiThread(() -> moveTaskToBack(true)); }
 
         /* Planer: echte Benachrichtigungen planen. json = [{id,at(ms),title,text}] */
         @JavascriptInterface
