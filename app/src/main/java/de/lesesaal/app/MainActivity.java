@@ -291,6 +291,21 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void reload() { hardReload(); }
 
+        /* Planer: echte Benachrichtigungen planen. json = [{id,at(ms),title,text}] */
+        @JavascriptInterface
+        public void scheduleNotifications(String json) {
+            if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                runOnUiThread(() -> requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77));
+            }
+            Notif.save(getApplicationContext(), json == null ? "[]" : json);
+        }
+
+        @JavascriptInterface
+        public boolean notificationsAllowed() {
+            if (Build.VERSION.SDK_INT >= 33) return checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            return true;
+        }
+
         /* Lädt ein Spotify-Albumcover und gibt es als data:-URL zurück (nur Spotify-Bildserver) */
         @JavascriptInterface
         public String fetchImage(String u) {
