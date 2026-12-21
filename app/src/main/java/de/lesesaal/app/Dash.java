@@ -46,16 +46,26 @@ public class Dash {
 
     /* Panel mit abgeschrägter Ecke oben links und unten rechts (wie die Vorlage) */
     static class Cut extends android.graphics.drawable.Drawable {
-        final android.graphics.Paint f = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); final float k;
-        Cut(int fill, int stroke, float k, float sw) { f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; }
+        final android.graphics.Paint f = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), hl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), sc = new android.graphics.Paint(); final float k; boolean holo; final int fillC;
+        Cut(int fill, int stroke, float k, float sw) { fillC = fill; f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; hl.setColor(ACC); hl.setStrokeWidth(sw * 1.5f); hl.setStyle(android.graphics.Paint.Style.STROKE); sc.setColor(Color.argb(12, 127, 212, 255)); }
         @Override public void draw(android.graphics.Canvas c) {
             android.graphics.Rect b = getBounds(); float h = st.getStrokeWidth() / 2, l = b.left + h, t = b.top + h, r = b.right - h, bo = b.bottom - h;
             android.graphics.Path p = new android.graphics.Path(); p.moveTo(l + k, t); p.lineTo(r, t); p.lineTo(r, bo - k); p.lineTo(r - k, bo); p.lineTo(l, bo); p.lineTo(l, t + k); p.close();
-            c.drawPath(p, f); if (st.getColor() != 0) c.drawPath(p, st);
+            if (holo) {
+                f.setShader(new android.graphics.LinearGradient(l, t, r * .6f, bo, new int[]{Color.argb(Math.min(255, Color.alpha(fillC) + 40), 22, 56, 98), fillC}, null, android.graphics.Shader.TileMode.CLAMP));
+                c.drawPath(p, f);
+                c.save(); c.clipPath(p); float u = sw() * 3; for (float y = t; y < bo; y += u) c.drawRect(l, y, r, y + sw() * .7f, sc);
+                android.graphics.Paint tl = new android.graphics.Paint(); tl.setShader(new android.graphics.LinearGradient(l, t, r, t, new int[]{0, Color.argb(160, 127, 212, 255), 0}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(l, t, r, t + sw(), tl); c.restore();
+                float m = sw() * 10, L = sw() * 16; hl.setAlpha(220);
+                c.drawLine(r - m - L, t + m, r - m, t + m, hl); c.drawLine(r - m, t + m, r - m, t + m + L, hl);
+                c.drawLine(l + m, bo - m, l + m + L, bo - m, hl); c.drawLine(l + m, bo - m - L, l + m, bo - m, hl);
+            } else c.drawPath(p, f);
+            if (st.getColor() != 0) c.drawPath(p, st);
         }
+        private float sw() { return Math.max(1f, st.getStrokeWidth()); }
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(android.graphics.ColorFilter cf) {} @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
-    private Cut cut(int fill, int stroke, float k) { return new Cut(fill, stroke, dp(k), dp(1)); }
+    private Cut cut(int fill, int stroke, float k) { Cut x = new Cut(fill, stroke, dp(k), dp(1)); x.holo = fill != ACC && Color.alpha(fill) < 255; return x; }
     private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
@@ -109,10 +119,7 @@ public class Dash {
 
     /* Karten nacheinander hereinschweben lassen */
     static void enter(android.view.ViewGroup col, float dp) {
-        for (int i = 0; i < col.getChildCount(); i++) {
-            View v = col.getChildAt(i); v.setAlpha(0f); v.setTranslationY(22 * dp);
-            v.animate().alpha(1f).translationY(0).setStartDelay(60 + i * 45L).setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
-        }
+        Holo.projectAll(col);
     }
 
     private View header() {
@@ -149,7 +156,12 @@ public class Dash {
     private android.widget.FrameLayout body; private final java.util.List<TextView> tabViews = new java.util.ArrayList<>(); private String tab = "start";
     View build() {
         tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start"); if ("strategie".equals(tab)) tab = "planer";
-        android.widget.FrameLayout root = new android.widget.FrameLayout(c);
+        android.widget.FrameLayout[] rr = new android.widget.FrameLayout[1];
+        android.widget.FrameLayout root = new android.widget.FrameLayout(c) {
+            @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) Holo.ripple(rr[0], e.getX(), e.getY()); return super.dispatchTouchEvent(e); }
+        };
+        rr[0] = root;
+        root.addView(new Holo(c, 1f), new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), dp(10), dp(18), 0);
         outer.addView(header());
         LinearLayout tabs = new LinearLayout(c);
@@ -187,7 +199,9 @@ public class Dash {
         for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); b.setTextColor(on ? INK : FG); }
         View v = "ki".equals(t) ? buildKI() : "planer".equals(t) ? buildPlaner() : "logik".equals(t) ? buildLogik() : buildStart();
         body.removeAllViews(); body.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        v.setAlpha(0f); v.setTranslationX(dp(24)); v.animate().alpha(1f).translationX(0).setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        v.setAlpha(0f); v.setTranslationX(dp(18)); v.animate().alpha(1f).translationX(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        if (v instanceof ScrollView && ((ScrollView) v).getChildCount() > 0 && ((ScrollView) v).getChildAt(0) instanceof android.view.ViewGroup) Holo.projectAll((android.view.ViewGroup) ((ScrollView) v).getChildAt(0));
+        Holo.scan(body);
     }
 
     private ScrollView scroll(LinearLayout col) { ScrollView sv = new ScrollView(c); sv.setVerticalScrollBarEnabled(false); col.setPadding(0, dp(2), 0, dp(96)); sv.addView(col); return sv; }

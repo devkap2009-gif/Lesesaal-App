@@ -1,0 +1,124 @@
+package de.lesesaal.app;
+
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.ValueAnimator;
+import android.content.Context;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.LinearGradient;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Shader;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.FrameLayout;
+
+/** Hologramm-Look: drehende HUD-Ringe, Scanlines, aufsteigende Lichtrauten, Projektions-Animationen. */
+public class Holo extends View {
+    static final int ACC = Color.parseColor("#7FD4FF");
+    private final Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint(), beam = new Paint(), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float d; private float t = 0; private ValueAnimator va; private final float strength;
+
+    public Holo(Context c, float strength) {
+        super(c); d = c.getResources().getDisplayMetrics().density; this.strength = strength;
+        ln.setStyle(Paint.Style.STROKE); ln.setColor(ACC);
+        scan.setColor(Color.argb((int) (10 * strength + 4), 127, 212, 255));
+        dot.setColor(Color.parseColor("#BFEFFF")); dot.setShadowLayer(6 * d, 0, 0, ACC);
+        setLayerType(LAYER_TYPE_HARDWARE, null);
+    }
+
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        va = ValueAnimator.ofFloat(0f, 1f); va.setDuration(60000); va.setRepeatCount(ValueAnimator.INFINITE); va.setInterpolator(null);
+        va.addUpdateListener(a -> { t = (float) a.getAnimatedValue() * 60f; invalidate(); }); va.start();
+    }
+    @Override protected void onDetachedFromWindow() { if (va != null) va.cancel(); super.onDetachedFromWindow(); }
+
+    private void ring(Canvas c, float cx, float cy, float R, float rot, int alpha) {
+        c.save(); c.translate(cx, cy);
+        /* Skala */
+        c.save(); c.rotate(rot * 4);
+        ln.setAlpha(alpha); ln.setStrokeWidth(1.2f * d);
+        for (int i = 0; i < 72; i++) { float a = (float) Math.toRadians(i * 5), l = (i % 6 == 0 ? 14 : 6) * d; c.drawLine((float) Math.cos(a) * R, (float) Math.sin(a) * R, (float) Math.cos(a) * (R - l), (float) Math.sin(a) * (R - l), ln); }
+        c.restore();
+        /* Energiebögen */
+        c.save(); c.rotate(-rot * 9);
+        ln.setStrokeWidth(3 * d); ln.setAlpha((int) (alpha * 1.2f) > 255 ? 255 : (int) (alpha * 1.2f));
+        android.graphics.RectF o = new android.graphics.RectF(-R * .66f, -R * .66f, R * .66f, R * .66f);
+        c.drawArc(o, 0, 110, false, ln); c.drawArc(o, 150, 40, false, ln); c.drawArc(o, 230, 90, false, ln);
+        ln.setStrokeWidth(1 * d); ln.setAlpha(alpha / 2); c.drawCircle(0, 0, R * .58f, ln);
+        c.restore();
+        /* Sechseck */
+        c.save(); c.rotate(rot * 2.5f);
+        Path h = new Path(); for (int i = 0; i < 6; i++) { double a = Math.toRadians(60 * i - 90); float x = (float) Math.cos(a) * R * .46f, y = (float) Math.sin(a) * R * .46f; if (i == 0) h.moveTo(x, y); else h.lineTo(x, y); } h.close();
+        ln.setStrokeWidth(1.4f * d); ln.setAlpha(alpha); c.drawPath(h, ln);
+        c.restore();
+        c.restore();
+    }
+
+    @Override protected void onDraw(Canvas c) {
+        int W = getWidth(), H = getHeight(); if (W == 0) return;
+        int a = (int) (70 * strength);
+        ring(c, W + 30 * d, -20 * d, 220 * d, t, a);
+        ring(c, -60 * d, H - 160 * d, 140 * d, -t * 1.3f, (int) (a * .8f));
+        /* Lichtrauten steigen auf */
+        for (int i = 0; i < 12; i++) {
+            float sp = 7 + (i * 7) % 9, ph = ((t / sp) + i * .37f) % 1f, x = W * (((i * 53) % 100) / 100f), y = H * (1.05f - ph * 1.1f), s = (2 + i % 3) * d;
+            dot.setAlpha((int) (200 * Math.sin(Math.PI * ph) * strength));
+            c.save(); c.translate(x, y); c.rotate(45 + ph * 180); c.drawRect(-s / 2, -s / 2, s / 2, s / 2, dot); c.restore();
+        }
+        /* Lichtstreifen */
+        float by = ((t / 9f) % 1f) * (H + 240 * d) - 120 * d;
+        beam.setShader(new LinearGradient(0, by - 60 * d, 0, by + 60 * d, new int[]{0, Color.argb((int) (22 * strength), 127, 212, 255), 0}, null, Shader.TileMode.CLAMP));
+        c.drawRect(0, by - 60 * d, W, by + 60 * d, beam);
+        /* Scanlines */
+        for (float y = 0; y < H; y += 3 * d) c.drawRect(0, y, W, y + Math.max(1, d * .6f), scan);
+    }
+
+    /* ---------- Hilfen ---------- */
+
+    /** Panel wird wie ein Hologramm aus einer Linie projiziert (mit kurzem Zucken). */
+    static void project(View v, long delay) {
+        v.setPivotY(0); v.setAlpha(0f); v.setScaleY(.03f);
+        ObjectAnimator grow = ObjectAnimator.ofPropertyValuesHolder(v, PropertyValuesHolder.ofFloat("scaleY", .03f, 1.03f, 1f), PropertyValuesHolder.ofFloat("alpha", 0f, 1f, 1f));
+        grow.setDuration(380); grow.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
+        ObjectAnimator jit = ObjectAnimator.ofPropertyValuesHolder(v, PropertyValuesHolder.ofFloat("translationX", 0, 4 * v.getResources().getDisplayMetrics().density, -3 * v.getResources().getDisplayMetrics().density, 0), PropertyValuesHolder.ofFloat("alpha", 1f, .45f, 1f, 1f));
+        jit.setDuration(170);
+        AnimatorSet s = new AnimatorSet(); s.playSequentially(grow, jit); s.setStartDelay(delay); s.start();
+    }
+
+    static void projectAll(ViewGroup col) { for (int i = 0; i < col.getChildCount(); i++) project(col.getChildAt(i), 60 + i * 70L); }
+
+    /** Leuchtender Scanstrahl fährt einmal über die Fläche. */
+    static void scan(FrameLayout root) {
+        float d = root.getResources().getDisplayMetrics().density;
+        View s = new View(root.getContext());
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, Color.parseColor("#E9F9FF"), 0});
+        s.setBackground(g); s.setElevation(20 * d);
+        root.addView(s, new FrameLayout.LayoutParams(-1, (int) (3 * d)));
+        View glow = new View(root.getContext());
+        glow.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, Color.argb(70, 127, 212, 255), 0}));
+        glow.setElevation(19 * d);
+        root.addView(glow, new FrameLayout.LayoutParams(-1, (int) (40 * d)));
+        root.post(() -> {
+            int h = root.getHeight();
+            s.animate().translationY(h).setDuration(650).setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).withEndAction(() -> root.removeView(s)).start();
+            glow.setTranslationY(-20 * d);
+            glow.animate().translationY(h - 20 * d).setDuration(650).setInterpolator(new android.view.animation.AccelerateDecelerateInterpolator()).withEndAction(() -> root.removeView(glow)).start();
+        });
+    }
+
+    /** Rautenimpuls beim Antippen. */
+    static void ripple(FrameLayout root, float x, float y) {
+        float d = root.getResources().getDisplayMetrics().density;
+        View r = new View(root.getContext());
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setStroke((int) (1.5f * d), Color.parseColor("#BFEFFF"));
+        r.setBackground(g); r.setRotation(45); r.setElevation(30 * d);
+        int s = (int) (12 * d);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s); r.setX(x - s / 2f); r.setY(y - s / 2f);
+        root.addView(r, lp);
+        r.animate().scaleX(7).scaleY(7).rotation(135).alpha(0).setDuration(560).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(r)).start();
+    }
+}
