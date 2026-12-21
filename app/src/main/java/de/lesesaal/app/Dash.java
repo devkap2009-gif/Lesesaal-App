@@ -29,7 +29,7 @@ import java.util.Locale;
 /** Eigenes, natives Schnell-Dashboard (ohne WebView): Uhr, Heute, nächste Klausur, Schnell-Erinnerung, KI-Frage, Kacheln. */
 public class Dash {
     static final int ACC = Color.parseColor("#7FD4FF"), ACC2 = Color.parseColor("#7FD4FF"), FG = Color.parseColor("#F2F7FF"), MUTED = Color.parseColor("#8FA6C4"),
-            PANEL = Color.parseColor("#B30C1A30"), FIELD = Color.parseColor("#990A1628"), EDGE = Color.parseColor("#4D78A8"), INK = Color.parseColor("#06101F");
+            PANEL = Color.parseColor("#4D0A1628"), FIELD = Color.parseColor("#26FFFFFF"), EDGE = 0, INK = Color.parseColor("#06101F");
     interface Close { void close(); }
     interface Engine { void ask(String id, String q, String mode); boolean ready(); }
     interface Answer { void partial(String text); void done(String text); }
@@ -59,7 +59,7 @@ public class Dash {
     private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
-    private TextView tv(String s, float sp, int col, boolean bold) { TextView t = new TextView(c); t.setText(s); t.setTextSize(sp); t.setTextColor(col); if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
+    private TextView tv(String s, float sp, int col, boolean bold) { TextView t = new TextView(c); t.setText(s); t.setShadowLayer(dp(5), 0, dp(1), 0xB3000000); t.setTextSize(sp); t.setTextColor(col); if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
     private LinearLayout.LayoutParams lp(int w, int h, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h); p.topMargin = dp(top); return p; }
     private int kindColor(String k) {
         switch (k == null ? "" : k) {
@@ -148,12 +148,12 @@ public class Dash {
     /* ===== Gerüst: Kopf, Tabs, Inhalt, schwebender Knopf ===== */
     private android.widget.FrameLayout body; private final java.util.List<TextView> tabViews = new java.util.ArrayList<>(); private String tab = "start";
     View build() {
-        tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start");
+        tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start"); if ("strategie".equals(tab)) tab = "planer";
         android.widget.FrameLayout root = new android.widget.FrameLayout(c);
         LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), dp(10), dp(18), 0);
         outer.addView(header());
         LinearLayout tabs = new LinearLayout(c);
-        String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"strategie", "Strategie"}, {"logik", "Logik"}};
+        String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"planer", "Planer"}, {"logik", "Logik"}};
         for (String[] t : T) {
             TextView b = tv(t[1], 15, FG, false); b.setTag(t[0]); b.setGravity(Gravity.CENTER); b.setPadding(dp(14), dp(9), dp(14), dp(9));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.rightMargin = dp(8);
@@ -185,7 +185,7 @@ public class Dash {
     private void switchTab(String t) {
         tab = t; c.getSharedPreferences(Notif.PREF, 0).edit().putString("dashtab", t).apply();
         for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); b.setTextColor(on ? INK : FG); }
-        View v = "ki".equals(t) ? buildKI() : "strategie".equals(t) ? buildStrat() : "logik".equals(t) ? buildLogik() : buildStart();
+        View v = "ki".equals(t) ? buildKI() : "planer".equals(t) ? buildPlaner() : "logik".equals(t) ? buildLogik() : buildStart();
         body.removeAllViews(); body.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
         v.setAlpha(0f); v.setTranslationX(dp(24)); v.animate().alpha(1f).translationX(0).setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
@@ -294,6 +294,45 @@ public class Dash {
             android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 6998, t, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
             if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
         } catch (Exception ignored) {}
+    }
+
+    /* ===== Planer: die nächsten 7 Tage ===== */
+    private View buildPlaner() {
+        SharedPreferences sp = c.getSharedPreferences(Notif.PREF, 0);
+        JSONObject D; try { D = new JSONObject(sp.getString("dash", "{}")); } catch (Exception e) { D = new JSONObject(); }
+        JSONArray it = D.optJSONArray("items");
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        SimpleDateFormat key = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY), lab = new SimpleDateFormat("EEEE, d. MMMM", Locale.GERMANY);
+        String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
+        Calendar cal = Calendar.getInstance(); int shown = 0;
+        JSONObject ex = D.optJSONObject("exam");
+        if (ex != null) {
+            LinearLayout ec = new LinearLayout(c); ec.setGravity(Gravity.CENTER_VERTICAL); ec.setPadding(dp(14), dp(12), dp(14), dp(12));
+            ec.setBackground(cut(Color.parseColor("#33F0607A"), 0, 12));
+            ec.addView(tv("📝  " + ex.optString("title"), 15, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
+            ec.addView(tv(ex.optString("when"), 13, Color.parseColor("#F0607A"), false));
+            col.addView(ec, lp(-1, -2, 0));
+        }
+        for (int i = 0; i < 7; i++) {
+            String k = key.format(cal.getTime());
+            String title = i == 0 ? "HEUTE" : i == 1 ? "MORGEN" : lab.format(cal.getTime()).toUpperCase(Locale.GERMANY);
+            LinearLayout sec = section(title, it, k, i == 0 ? now : null, i == 0);
+            if (sec != null) { col.addView(sec, lp(-1, -2, shown == 0 && ex == null ? 0 : 10)); shown++; }
+            cal.add(Calendar.DATE, 1);
+        }
+        if (shown == 0) col.addView(tv("Diese Woche ist noch nichts eingetragen.", 15, MUTED, false));
+        LinearLayout r = row(); TextView add = chip("+ Termin", true), plan = chip("✦ Plan meine Woche", false);
+        r.addView(add, wrapR(8)); r.addView(plan, wrapR(0)); col.addView(r, lp(-1, -2, 14));
+        TextView ans = tv("", 15, FG, false); ans.setLineSpacing(0, 1.25f); col.addView(ans, lp(-1, -2, 10));
+        add.setOnClickListener(v -> open("planer", null));
+        plan.setOnClickListener(v -> {
+            ans.setText("…");
+            if (engine == null || !engine.ready()) { ans.setText("Die KI startet noch – gleich nochmal tippen."); return; }
+            String id = "p" + System.currentTimeMillis();
+            waiting.put(id, new Answer() { public void partial(String t) { ans.post(() -> ans.setText(clean(t))); } public void done(String t) { ans.post(() -> ans.setText(clean(t))); } });
+            engine.ask(id, "Schau dir meine nächsten 7 Tage an und gib mir einen kurzen, konkreten Wochenplan: wann lernen, wann Pause, worauf achten.", "ki");
+        });
+        return scroll(col);
     }
 
     /* ===== Strategie: Implikations-Karte mit Erwartungswert ===== */
@@ -500,7 +539,7 @@ public class Dash {
 
         /* Jetzt / Als nächstes – live mit Fortschritt */
         live = new LinearLayout(c); live.setOrientation(LinearLayout.VERTICAL); live.setPadding(dp(14), dp(12), dp(14), dp(12));
-        live.setBackground(cut(Color.parseColor("#B3102540"), Color.parseColor("#997FD4FF"), 14));
+        live.setBackground(cut(Color.parseColor("#4D102540"), 0, 14));
         liveTitle = tv("", 11, ACC, false); liveTitle.setLetterSpacing(0.16f); live.addView(liveTitle);
         liveMain = tv("", 17, FG, true); live.addView(liveMain, lp(-1, -2, 4));
         liveSub = tv("", 13, MUTED, false); live.addView(liveSub, lp(-1, -2, 2));
@@ -532,7 +571,7 @@ public class Dash {
         JSONObject ex = D.optJSONObject("exam");
         if (ex != null) {
             LinearLayout ec = new LinearLayout(c); ec.setGravity(Gravity.CENTER_VERTICAL); ec.setPadding(dp(14), dp(12), dp(14), dp(12));
-            ec.setBackground(cut(PANEL, Color.parseColor("#B3F0607A"), 12));
+            ec.setBackground(cut(Color.parseColor("#33F0607A"), 0, 12));
             ec.addView(tv("📝  " + ex.optString("title"), 15, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
             ec.addView(tv(ex.optString("when"), 13, Color.parseColor("#F0607A"), false));
             col.addView(ec, lp(-1, -2, 12));
