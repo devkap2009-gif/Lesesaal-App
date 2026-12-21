@@ -7,6 +7,7 @@ import android.content.ClipboardManager;
 import android.content.ContentValues;
 import android.content.Context;
 import android.content.Intent;
+import android.app.PendingIntent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
@@ -311,6 +312,16 @@ public class MainActivity extends Activity {
 
     private void readRoute(Intent it) {
         if (it == null) return;
+        /* Antwort direkt aus einer Mitteilung */
+        android.os.Bundle ri = android.app.RemoteInput.getResultsFromIntent(it);
+        if (ri != null && ri.getCharSequence("reply") != null) {
+            String txt = ri.getCharSequence("reply").toString();
+            Notif.queue(this, "reply", null, txt);
+            Notif.queue(this, "ctx", null, it.getStringExtra("ctx"));
+            int nid = it.getIntExtra("nid", 0);
+            if (nid != 0) ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).cancel(nid);
+            it.removeExtra("android.remoteinput.resultsData");
+        }
         String r = it.getStringExtra("route");
         if (r == null && it.getData() != null && "lumen".equals(it.getData().getScheme())) r = it.getData().getHost();
         if (r != null && r.matches("[a-z]{2,20}")) pendingRoute = r;
@@ -382,6 +393,71 @@ public class MainActivity extends Activity {
             }
             Notif.save(getApplicationContext(), json == null ? "[]" : json);
         }
+
+        @JavascriptInterface
+        public void notifyNow(String title, String text, String kind) { Notif.show(getApplicationContext(), title, text, kind, ""); }
+
+        @JavascriptInterface
+        public String takeActions() { return Notif.take(getApplicationContext()); }
+
+        @JavascriptInterface
+        public boolean isMini() { return false; }
+
+        @JavascriptInterface
+        public String notifStatus() {
+            boolean perm = Build.VERSION.SDK_INT < 33 || checkSelfPermission("android.permission.POST_NOTIFICATIONS") == android.content.pm.PackageManager.PERMISSION_GRANTED;
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
+            android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+            boolean batt = pm.isIgnoringBatteryOptimizations(getPackageName());
+            boolean on = ((android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled();
+            int n = getSharedPreferences(Notif.PREF, 0).getInt("count", 0);
+            return "{\"perm\":" + (perm && on) + ",\"exact\":" + exact + ",\"battery\":" + batt + ",\"overlay\":" + Bubble.allowed(MainActivity.this) + ",\"planned\":" + n + "}";
+        }
+
+        @JavascriptInterface
+        public void askNotifPermission() {
+            runOnUiThread(() -> {
+                if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission("android.permission.POST_NOTIFICATIONS") != android.content.pm.PackageManager.PERMISSION_GRANTED)
+                    requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 77);
+                else {
+                    Intent i = new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName());
+                    try { startActivity(i); } catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName()))); }
+                }
+            });
+        }
+
+        @JavascriptInterface
+        public void askBattery() {
+            runOnUiThread(() -> {
+                try { startActivity(new Intent(android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + getPackageName()))); }
+                catch (Exception e) { startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)); }
+            });
+        }
+
+        @JavascriptInterface
+        public void testNotif() {
+            android.app.AlarmManager am = (android.app.AlarmManager) getSystemService(ALARM_SERVICE);
+            Intent t = new Intent(getApplicationContext(), Notif.class).setAction("de.lesesaal.app.NOTIFY.test").putExtra("t", "🔔 Test von Lumen").putExtra("x", "So sehen deine Erinnerungen aus. Du kannst direkt hier antworten.").putExtra("kind", "pro").putExtra("rid", "");
+            PendingIntent p = PendingIntent.getBroadcast(getApplicationContext(), 6999, t, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+            am.set(android.app.AlarmManager.RTC_WAKEUP, System.currentTimeMillis() + 5000, p);
+        }
+
+        @JavascriptInterface
+        public void startOverlay() {
+            runOnUiThread(() -> {
+                if (!Bubble.allowed(MainActivity.this)) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:" + getPackageName())));
+                    return;
+                }
+                Intent s2 = new Intent(MainActivity.this, Bubble.class);
+                if (Build.VERSION.SDK_INT >= 26) startForegroundService(s2); else startService(s2);
+                moveTaskToBack(true);
+            });
+        }
+
+        @JavascriptInterface
+        public void stopOverlay() { stopService(new Intent(MainActivity.this, Bubble.class)); }
 
         @JavascriptInterface
         public boolean notificationsAllowed() {
