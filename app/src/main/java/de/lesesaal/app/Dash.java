@@ -29,7 +29,7 @@ import java.util.Locale;
 /** Eigenes, natives Schnell-Dashboard (ohne WebView): Uhr, Heute, nächste Klausur, Schnell-Erinnerung, KI-Frage, Kacheln. */
 public class Dash {
     static final int ACC = Color.parseColor("#7FD4FF"), ACC2 = Color.parseColor("#7FD4FF"), FG = Color.parseColor("#F2F7FF"), MUTED = Color.parseColor("#8FA6C4"),
-            PANEL = Color.parseColor("#0C1A30"), FIELD = Color.parseColor("#0A1628"), EDGE = Color.parseColor("#4D78A8"), INK = Color.parseColor("#06101F");
+            PANEL = Color.parseColor("#B30C1A30"), FIELD = Color.parseColor("#990A1628"), EDGE = Color.parseColor("#4D78A8"), INK = Color.parseColor("#06101F");
     interface Close { void close(); }
 
     /* Lumen schickt die Daten (7 Tage) – hier gespeichert, damit das Dashboard sofort und ohne Internet da ist */
@@ -70,6 +70,46 @@ public class Dash {
     }
     private void hideKb(View v) { ((InputMethodManager) c.getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(v.getWindowToken(), 0); }
 
+    private LinearLayout live; private TextView liveTitle, liveMain, liveSub; private View liveBar, liveTrack; private JSONArray items; private String todayKey;
+    private int mins(String hm) { try { return Integer.parseInt(hm.substring(0, 2)) * 60 + Integer.parseInt(hm.substring(3, 5)); } catch (Exception e) { return -1; } }
+    /* aktualisiert die Live-Karte: läuft gerade (mit Balken) oder nächster Punkt mit Countdown */
+    void updateLive() {
+        if (live == null) return;
+        Calendar n = Calendar.getInstance(); int now = n.get(Calendar.HOUR_OF_DAY) * 60 + n.get(Calendar.MINUTE);
+        JSONObject cur = null, next = null; int cs = 0, ce = 0, ns = 0;
+        java.util.Set<String> done = c.getSharedPreferences(Notif.PREF, 0).getStringSet("dashdone", new java.util.HashSet<>());
+        if (items != null) for (int i = 0; i < items.length(); i++) {
+            JSONObject it = items.optJSONObject(i); if (it == null || !todayKey.equals(it.optString("d"))) continue;
+            if (done.contains(it.optString("rid", "-"))) continue;
+            int st = mins(it.optString("t", "")); if (st < 0) continue;
+            int en = mins(it.optString("e", "")); if (en < 0) en = st + ("rem".equals(it.optString("k")) ? 0 : 45);
+            if (st <= now && now < en && cur == null) { cur = it; cs = st; ce = en; }
+            else if (st > now && next == null) { next = it; ns = st; }
+        }
+        if (cur != null) {
+            liveTitle.setText("LÄUFT GERADE"); liveMain.setText(cur.optString("x"));
+            liveSub.setText("noch " + (ce - now) + " Min. · bis " + String.format(Locale.GERMANY, "%02d:%02d", ce / 60, ce % 60) + (next != null ? "  ·  danach: " + next.optString("x") : ""));
+            final float f = Math.max(0.02f, Math.min(1f, (now - cs) / (float) Math.max(1, ce - cs)));
+            liveTrack.setVisibility(View.VISIBLE);
+            liveTrack.post(() -> { android.view.ViewGroup.LayoutParams lpb = liveBar.getLayoutParams(); lpb.width = (int) (liveTrack.getWidth() * f); liveBar.setLayoutParams(lpb); });
+        } else if (next != null) {
+            int d = ns - now; liveTitle.setText("ALS NÄCHSTES");
+            liveMain.setText(next.optString("x"));
+            liveSub.setText((d < 60 ? "in " + d + " Min." : "in " + (d / 60) + " Std. " + (d % 60) + " Min.") + " · " + next.optString("t") + (next.optString("s").isEmpty() ? "" : " · " + next.optString("s")));
+            liveTrack.setVisibility(View.GONE);
+        } else {
+            liveTitle.setText("HEUTE"); liveMain.setText("Für heute ist alles erledigt"); liveSub.setText("Zeit für etwas Eigenes – oder frag deinen AI Assistenten."); liveTrack.setVisibility(View.GONE);
+        }
+    }
+
+    /* Karten nacheinander hereinschweben lassen */
+    static void enter(android.view.ViewGroup col, float dp) {
+        for (int i = 0; i < col.getChildCount(); i++) {
+            View v = col.getChildAt(i); v.setAlpha(0f); v.setTranslationY(22 * dp);
+            v.animate().alpha(1f).translationY(0).setStartDelay(60 + i * 45L).setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+        }
+    }
+
     View build() {
         SharedPreferences p = c.getSharedPreferences(Notif.PREF, 0);
         JSONObject D; try { D = new JSONObject(p.getString("dash", "{}")); } catch (Exception e) { D = new JSONObject(); }
@@ -92,6 +132,9 @@ public class Dash {
         clock.setFormat24Hour("HH:mm"); clock.setFormat12Hour("HH:mm");
         clock.setTextSize(52); clock.setTextColor(FG); clock.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
         clock.setShadowLayer(dp(12), 0, 0, Color.parseColor("#997FD4FF"));
+        android.animation.ValueAnimator pulse = android.animation.ValueAnimator.ofFloat(8f, 18f); pulse.setDuration(2600); pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE); pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
+        pulse.addUpdateListener(a -> clock.setShadowLayer(dp((float) a.getAnimatedValue()), 0, 0, Color.parseColor("#B37FD4FF")));
+        clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { pulse.start(); } public void onViewDetachedFromWindow(View v) { pulse.cancel(); } });
         head.addView(clock);
         LinearLayout dd = new LinearLayout(c); dd.setOrientation(LinearLayout.VERTICAL); dd.setPadding(dp(14), 0, 0, 0);
         TextClock day = new TextClock(c); day.setFormat24Hour("EEEE"); day.setFormat12Hour("EEEE"); day.setTextSize(17); day.setTextColor(MUTED);
@@ -105,6 +148,21 @@ public class Dash {
         String nm = D.optString("name", "");
         TextView greet = tv(gr + (nm.isEmpty() ? "" : ", " + nm), 15, ACC, false);
         col.addView(greet, lp(-1, -2, 2));
+
+        /* Jetzt / Als nächstes – live mit Fortschritt */
+        live = new LinearLayout(c); live.setOrientation(LinearLayout.VERTICAL); live.setPadding(dp(14), dp(12), dp(14), dp(12));
+        live.setBackground(cut(Color.parseColor("#B3102540"), Color.parseColor("#997FD4FF"), 14));
+        liveTitle = tv("", 11, ACC, false); liveTitle.setLetterSpacing(0.16f); live.addView(liveTitle);
+        liveMain = tv("", 17, FG, true); live.addView(liveMain, lp(-1, -2, 4));
+        liveSub = tv("", 13, MUTED, false); live.addView(liveSub, lp(-1, -2, 2));
+        android.widget.FrameLayout track = new android.widget.FrameLayout(c); track.setBackground(box(Color.parseColor("#33FFFFFF"), 0));
+        liveBar = new View(c); liveBar.setBackground(box(ACC, 0));
+        track.addView(liveBar, new android.widget.FrameLayout.LayoutParams(0, -1));
+        liveTrack = track;
+        live.addView(track, lp(-1, dp(4), 10));
+        items = D.optJSONArray("items"); todayKey = today;
+        col.addView(live, lp(-1, -2, 14));
+        updateLive();
 
         /* KI-Frage */
         LinearLayout ask = new LinearLayout(c); ask.setGravity(Gravity.CENTER_VERTICAL);
@@ -186,6 +244,11 @@ public class Dash {
             g.addView(tl, gp);
         }
         col.addView(g, lp(-1, -2, 10));
+        enter(col, dpv);
+        /* live: jede 30 Sek. aktualisieren, solange sichtbar */
+        Runnable[] tick = new Runnable[1];
+        tick[0] = () -> { updateLive(); if (sv.isAttachedToWindow()) sv.postDelayed(tick[0], 30000); };
+        sv.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { sv.postDelayed(tick[0], 30000); } public void onViewDetachedFromWindow(View v) { sv.removeCallbacks(tick[0]); } });
         return sv;
     }
 
