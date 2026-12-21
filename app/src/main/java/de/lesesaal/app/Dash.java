@@ -50,15 +50,16 @@ public class Dash {
         Cut(int fill, int stroke, float k, float sw) { fillC = fill; f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; hl.setColor(ACC); hl.setStrokeWidth(sw * 1.5f); hl.setStyle(android.graphics.Paint.Style.STROKE); sc.setColor(Color.argb(12, 127, 212, 255)); }
         @Override public void draw(android.graphics.Canvas c) {
             android.graphics.Rect b = getBounds(); float h = st.getStrokeWidth() / 2, l = b.left + h, t = b.top + h, r = b.right - h, bo = b.bottom - h;
-            android.graphics.Path p = new android.graphics.Path(); p.moveTo(l + k, t); p.lineTo(r, t); p.lineTo(r, bo - k); p.lineTo(r - k, bo); p.lineTo(l, bo); p.lineTo(l, t + k); p.close();
+            android.graphics.Path p = new android.graphics.Path(); float rad = Math.min(k * 1.7f, (bo - t) / 2); p.addRoundRect(new android.graphics.RectF(l, t, r, bo), rad, rad, android.graphics.Path.Direction.CW);
             if (holo) {
                 f.setShader(new android.graphics.LinearGradient(l, t, r * .6f, bo, new int[]{Color.argb(Math.min(255, Color.alpha(fillC) + 40), 22, 56, 98), fillC}, null, android.graphics.Shader.TileMode.CLAMP));
                 c.drawPath(p, f);
                 c.save(); c.clipPath(p); float u = sw() * 3; for (float y = t; y < bo; y += u) c.drawRect(l, y, r, y + sw() * .7f, sc);
                 android.graphics.Paint tl = new android.graphics.Paint(); tl.setShader(new android.graphics.LinearGradient(l, t, r, t, new int[]{0, Color.argb(160, 127, 212, 255), 0}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(l, t, r, t + sw(), tl); c.restore();
-                float m = sw() * 10, L = sw() * 16; hl.setAlpha(220);
-                c.drawLine(r - m - L, t + m, r - m, t + m, hl); c.drawLine(r - m, t + m, r - m, t + m + L, hl);
-                c.drawLine(l + m, bo - m, l + m + L, bo - m, hl); c.drawLine(l + m, bo - m - L, l + m, bo - m, hl);
+                hl.setStrokeWidth(sw()); hl.setShader(new android.graphics.LinearGradient(l, t, r, bo, new int[]{Color.argb(120, 191, 239, 255), Color.argb(20, 127, 212, 255), Color.argb(70, 127, 212, 255)}, null, android.graphics.Shader.TileMode.CLAMP));
+                c.drawPath(p, hl);
+                android.graphics.Paint gl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); gl.setShader(new android.graphics.RadialGradient(l, t, Math.max(1, (r - l) * .8f), Color.argb(46, 127, 212, 255), 0, android.graphics.Shader.TileMode.CLAMP));
+                c.save(); c.clipPath(p); c.drawRect(l, t, r, bo, gl); c.restore();
             } else c.drawPath(p, f);
             if (st.getColor() != 0) c.drawPath(p, st);
         }
@@ -66,7 +67,7 @@ public class Dash {
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(android.graphics.ColorFilter cf) {} @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
     private Cut cut(int fill, int stroke, float k) { Cut x = new Cut(fill, stroke, dp(k), dp(1)); x.holo = fill != ACC && Color.alpha(fill) < 255; return x; }
-    private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
+    private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(18)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
     private TextView tv(String s, float sp, int col, boolean bold) { TextView t = new TextView(c); t.setText(s); t.setShadowLayer(dp(5), 0, dp(1), 0xB3000000); t.setTextSize(sp); t.setTextColor(col); if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
@@ -178,25 +179,14 @@ public class Dash {
         LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, 0, 1); bp.topMargin = dp(12);
         outer.addView(body, bp);
         root.addView(outer, new android.widget.FrameLayout.LayoutParams(-1, -1));
-        /* runder Knopf unten rechts: Assistent-Overlay */
-        android.widget.FrameLayout fab = new android.widget.FrameLayout(c);
-        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.parseColor("#990A1628")); ring.setStroke(dp(2), Color.parseColor("#557FD4FF"));
-        fab.setBackground(ring);
-        View dot = new View(c); GradientDrawable dd = new GradientDrawable(); dd.setShape(GradientDrawable.OVAL); dd.setColor(ACC); dd.setStroke(dp(3), Color.WHITE); dot.setBackground(dd);
-        fab.addView(dot, new android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
-        android.widget.FrameLayout.LayoutParams fl = new android.widget.FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM | Gravity.END); fl.rightMargin = dp(18); fl.bottomMargin = dp(18);
-        fab.setOnClickListener(v -> { c.startService(new Intent(c, Bubble.class).setAction("bubble")); close.close(); });
-        android.animation.ObjectAnimator br = android.animation.ObjectAnimator.ofPropertyValuesHolder(dot, android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f));
-        br.setDuration(1600); br.setRepeatCount(android.animation.ValueAnimator.INFINITE); br.setRepeatMode(android.animation.ValueAnimator.REVERSE);
-        fab.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { br.start(); } public void onViewDetachedFromWindow(View v) { br.cancel(); } });
-        root.addView(fab, fl);
+
         switchTab(tab);
         return root;
     }
 
     private void switchTab(String t) {
         tab = t; c.getSharedPreferences(Notif.PREF, 0).edit().putString("dashtab", t).apply();
-        for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); b.setTextColor(on ? INK : FG); }
+        for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(pill(on ? ACC : FIELD)); b.setTextColor(on ? INK : FG); b.setShadowLayer(on ? 0 : dp(5), 0, on ? 0 : dp(1), on ? 0 : 0xB3000000); }
         View v = "ki".equals(t) ? buildKI() : "planer".equals(t) ? buildPlaner() : "notizen".equals(t) ? buildNotes() : buildStart();
         body.removeAllViews(); body.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
         v.setAlpha(0f); v.setTranslationX(dp(18)); v.animate().alpha(1f).translationX(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
@@ -210,8 +200,9 @@ public class Dash {
         if (title != null) { TextView h = tv(title, 15, ACC, false); h.setLetterSpacing(0.16f); p.addView(h); }
         return p;
     }
-    private TextView chip(String s, boolean on) { TextView b = tv(s, 15, on ? INK : FG, false); b.setPadding(dp(14), dp(9), dp(14), dp(9)); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); return b; }
-    private TextView bigBtn(String s) { TextView b = tv(s, 16, INK, true); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(13), 0, dp(13)); b.setBackground(cut(ACC, 0, 12)); return b; }
+    private TextView chip(String s, boolean on) { TextView b = tv(s, 15, on ? INK : FG, false); b.setPadding(dp(16), dp(9), dp(16), dp(9)); b.setBackground(pill(on ? ACC : FIELD)); if (on) b.setShadowLayer(0, 0, 0, 0); return b; }
+    private android.graphics.drawable.Drawable pill(int fill) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(100)); return g; }
+    private TextView bigBtn(String s) { TextView b = tv(s, 16, INK, true); b.setShadowLayer(0, 0, 0, 0); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(13), 0, dp(13)); b.setBackground(pill(ACC)); return b; }
     private EditText field(String hint, boolean multi) {
         EditText e = new EditText(c); e.setHint(hint); e.setHintTextColor(MUTED); e.setTextColor(FG); e.setTextSize(15); e.setBackground(box(FIELD, EDGE)); e.setPadding(dp(14), dp(12), dp(14), dp(12));
         if (!multi) e.setSingleLine(true); else { e.setMinLines(2); e.setMaxLines(5); e.setGravity(Gravity.TOP); }
@@ -349,7 +340,7 @@ public class Dash {
             if (all.isEmpty()) { list.addView(tv("Noch keine Notizen. Schreib oben deine erste.", 14, MUTED, false), lp(-1, -2, 8)); return; }
             int n = 0;
             for (JSONObject o : all) {
-                if (o == null || n++ >= 25) continue;
+                if (o == null || (o.optString("t").trim().isEmpty() && o.optString("x").trim().isEmpty()) || n++ >= 25) continue;
                 LinearLayout it = new LinearLayout(c); it.setOrientation(LinearLayout.VERTICAL); it.setPadding(dp(12), dp(10), dp(12), dp(10)); it.setBackground(box(Color.parseColor("#1A7FD4FF"), 0));
                 TextView h = tv(o.optString("t", "Notiz"), 15, FG, true); it.addView(h);
                 TextView x = tv(o.optString("x", "").replaceAll("[#*_`>]", "").trim(), 13, MUTED, false); x.setMaxLines(2); x.setEllipsize(android.text.TextUtils.TruncateAt.END); x.setLineSpacing(0, 1.2f);
@@ -654,7 +645,7 @@ public class Dash {
         q.setImeOptions(EditorInfo.IME_ACTION_SEND); q.setBackground(box(FIELD, EDGE));
         q.setPadding(dp(14), dp(11), dp(14), dp(11));
         ask.addView(q, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView go = tv("↑", 20, INK, true); go.setGravity(Gravity.CENTER); go.setBackground(cut(ACC, 0, 10));
+        TextView go = tv("↑", 20, INK, true); go.setGravity(Gravity.CENTER); go.setBackground(pill(ACC)); go.setShadowLayer(0, 0, 0, 0);
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(48), dp(46)); gl.leftMargin = dp(8);
         ask.addView(go, gl);
         Runnable send = () -> { String s = q.getText().toString().trim(); if (s.isEmpty()) return; hideKb(q); open("tutor", s); };
