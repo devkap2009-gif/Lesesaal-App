@@ -19,6 +19,26 @@ import android.widget.FrameLayout;
 public class Holo extends View {
     static int ACC = Color.parseColor("#7FD4FF");
     static boolean violet = false; // = klassischer Lumen-Stil (Schwarz, Grau, Violett)
+    static boolean gold = false, soft = false;
+    private static final String[][] GPAL = {
+        {"7FD4FF", "E8C478"},
+        {"BFEFFF", "F6E3B0"},
+        {"E9F9FF", "FFF8E7"},
+        {"DFF6FF", "FFF3D6"},
+        {"EAF8FF", "FFF8EA"},
+        {"040A15", "0B0806"},
+        {"06101F", "1A1208"},
+        {"0C1A30", "1C140C"},
+        {"0A1628", "17110A"},
+        {"102540", "2A1E10"},
+        {"0A1E3A", "1F160B"},
+        {"02060E", "060402"},
+        {"F2F7FF", "FFF8EC"},
+        {"8FA6C4", "C2AE8E"},
+        {"4D78A8", "967339"},
+        {"5B86B4", "A88449"},
+        {"CFEFFF", "F8E8C0"},
+        {"F0607A", "E6705A"}};
     private static final String[][] PAL = {
         {"7FD4FF", "A07FF5"},
         {"BFEFFF", "D9C9FF"},
@@ -41,14 +61,15 @@ public class Holo extends View {
     /** Farbe passend zum Stil: Eiskalt (Cyan) oder Lumen (Violett). */
     static int c(String hex) {
         String h = hex.startsWith("#") ? hex.substring(1) : hex;
-        if (violet) { String a = h.length() == 8 ? h.substring(0, 2) : "", rgb = h.length() == 8 ? h.substring(2) : h; for (String[] m : PAL) if (m[0].equalsIgnoreCase(rgb)) { h = a + m[1]; break; } }
+        if (violet || gold) { String a = h.length() == 8 ? h.substring(0, 2) : "", rgb = h.length() == 8 ? h.substring(2) : h; for (String[] m : (gold ? GPAL : PAL)) if (m[0].equalsIgnoreCase(rgb)) { h = a + m[1]; break; } }
         return Color.parseColor("#" + h);
     }
-    static int acc(int a) { return violet ? Color.argb(a, 160, 127, 245) : Color.argb(a, 127, 212, 255); }
-    static int light(int a) { return violet ? Color.argb(a, 217, 201, 255) : Color.argb(a, 191, 239, 255); }
-    static int deep(int a) { return violet ? Color.argb(a, 30, 30, 36) : Color.argb(a, 22, 56, 98); }
+    static int acc(int a) { return gold ? Color.argb(a, 232, 196, 120) : violet ? Color.argb(a, 160, 127, 245) : Color.argb(a, 127, 212, 255); }
+    static int light(int a) { return gold ? Color.argb(a, 246, 227, 176) : violet ? Color.argb(a, 217, 201, 255) : Color.argb(a, 191, 239, 255); }
+    static int deep(int a) { return gold ? Color.argb(a, 70, 50, 22) : violet ? Color.argb(a, 30, 30, 36) : Color.argb(a, 22, 56, 98); }
     static void load(Context c) {
-        try { violet = "lumen".equals(new org.json.JSONObject(c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}")).optString("skin")); } catch (Exception e) { violet = false; }
+        String sk = ""; try { sk = new org.json.JSONObject(c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}")).optString("skin"); } catch (Exception e) {}
+        violet = "lumen".equals(sk); gold = "apollon".equals(sk); soft = violet || gold;
         ACC = c("#7FD4FF");
     }
     private final Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint(), beam = new Paint(), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -94,6 +115,21 @@ public class Holo extends View {
 
     @Override protected void onDraw(Canvas c) {
         int W = getWidth(), H = getHeight(); if (W == 0) return;
+        if (gold) { /* Apollon: Sonnenstrahlen von oben, Sonne atmet, Goldstaub steigt */
+            float cx = W / 2f, cy = -H * .12f, R = Math.max(W, H) * 1.1f;
+            glow(c, cx, H * .02f, W * (.55f + .05f * (float) Math.sin(t / 3.5f)), Color.argb((int) (90 * strength), 255, 226, 160));
+            c.save(); c.translate(cx, cy); c.rotate(t * 2.2f);
+            gp.setShader(new android.graphics.RadialGradient(0, 0, R * .75f, Color.argb((int) (34 * strength), 255, 220, 150), 0, Shader.TileMode.CLAMP));
+            for (int i = 0; i < 30; i++) { c.save(); c.rotate(i * 12); android.graphics.Path ray = new android.graphics.Path(); ray.moveTo(0, 0); ray.lineTo(R * .045f, R); ray.lineTo(-R * .045f, R); ray.close(); c.drawPath(ray, gp); c.restore(); }
+            c.restore();
+            ln.setColor(Color.argb((int) (40 * strength), 232, 196, 120)); ln.setStrokeWidth(d); c.drawCircle(cx, -H * .02f, W * .62f, ln); ln.setColor(ACC);
+            for (int i = 0; i < 14; i++) {
+                float sp = 9 + (i * 5) % 8, ph = ((t / sp) + i * .41f) % 1f, x = W * (((i * 37 + 11) % 100) / 100f) + ph * 20 * d, y = H * (1.05f - ph * 1.1f);
+                dot.setColor(Color.rgb(255, 231, 168)); dot.setShadowLayer(8 * d, 0, 0, Color.rgb(255, 214, 130)); dot.setAlpha((int) (220 * Math.sin(Math.PI * ph) * strength));
+                c.drawCircle(x, y, (1 + i % 3) * d, dot);
+            }
+            return;
+        }
         if (violet) { /* klassisch: zwei weiche violette Lichter, die langsam wandern */
             float a1 = (float) Math.sin(t / 9f), a2 = (float) Math.cos(t / 12f);
             glow(c, W * (.8f + .1f * a1), H * (.08f + .05f * a2), W * .9f, Color.argb((int) (60 * strength), 160, 127, 245));
@@ -125,7 +161,7 @@ public class Holo extends View {
 
     /** Panel wird wie ein Hologramm aus einer Linie projiziert (mit kurzem Zucken). */
     static void project(View v, long delay) {
-        if (violet) { float d = v.getResources().getDisplayMetrics().density; v.setAlpha(0f); v.setTranslationY(16 * d); v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start(); return; }
+        if (soft) { float d = v.getResources().getDisplayMetrics().density; v.setAlpha(0f); v.setTranslationY(16 * d); v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start(); return; }
         v.setPivotY(0); v.setAlpha(0f); v.setScaleY(.03f);
         ObjectAnimator grow = ObjectAnimator.ofPropertyValuesHolder(v, PropertyValuesHolder.ofFloat("scaleY", .03f, 1.03f, 1f), PropertyValuesHolder.ofFloat("alpha", 0f, 1f, 1f));
         grow.setDuration(380); grow.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
@@ -138,7 +174,7 @@ public class Holo extends View {
 
     /** Hologramm-Störung: kurzes Zucken und Flackern. */
     static void glitch(View v, long delay) {
-        if (violet) { project(v, delay); return; }
+        if (soft) { project(v, delay); return; }
         float d = v.getResources().getDisplayMetrics().density;
         ObjectAnimator g = ObjectAnimator.ofPropertyValuesHolder(v,
             PropertyValuesHolder.ofFloat("translationX", 0, 6 * d, -4 * d, 2 * d, 0),
@@ -149,7 +185,7 @@ public class Holo extends View {
 
     /** Kurzer heller Blitz über der ganzen Fläche. */
     static void flash(FrameLayout root, float from) {
-        if (violet) return;
+        if (soft) return;
         View f = new View(root.getContext()); f.setBackgroundColor(Holo.c("#DFF6FF")); f.setAlpha(from); f.setElevation(40 * root.getResources().getDisplayMetrics().density);
         root.addView(f, new FrameLayout.LayoutParams(-1, -1));
         f.animate().alpha(0f).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(f)).start();
@@ -157,7 +193,7 @@ public class Holo extends View {
 
     /** Leuchtender Scanstrahl fährt einmal über die Fläche. */
     static void scan(FrameLayout root) {
-        if (violet) return;
+        if (soft) return;
         float d = root.getResources().getDisplayMetrics().density;
         View s = new View(root.getContext());
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, Holo.c("#E9F9FF"), 0});
@@ -180,11 +216,11 @@ public class Holo extends View {
         float d = root.getResources().getDisplayMetrics().density;
         View r = new View(root.getContext());
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setStroke((int) (1.5f * d), Holo.c("#BFEFFF"));
-        if (violet) { g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setStroke(0, 0); g.setColor(Color.argb(60, 160, 127, 245)); }
-        r.setBackground(g); r.setRotation(violet ? 0 : 45); r.setElevation(30 * d);
+        if (soft) { g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setStroke(gold ? (int) d : 0, Color.argb(200, 255, 230, 170)); g.setColor(gold ? Color.argb(40, 232, 196, 120) : Color.argb(60, 160, 127, 245)); }
+        r.setBackground(g); r.setRotation(soft ? 0 : 45); r.setElevation(30 * d);
         int s = (int) (12 * d);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s); r.setX(x - s / 2f); r.setY(y - s / 2f);
         root.addView(r, lp);
-        r.animate().scaleX(violet ? 5 : 7).scaleY(violet ? 5 : 7).rotation(violet ? 0 : 135).alpha(0).setDuration(560).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(r)).start();
+        r.animate().scaleX(soft ? 5 : 7).scaleY(soft ? 5 : 7).rotation(soft ? 0 : 135).alpha(0).setDuration(560).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(r)).start();
     }
 }

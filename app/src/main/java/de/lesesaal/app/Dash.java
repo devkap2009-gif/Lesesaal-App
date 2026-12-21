@@ -72,7 +72,7 @@ public class Dash {
         private float sw() { return Math.max(1f, st.getStrokeWidth()); }
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(android.graphics.ColorFilter cf) {} @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
-    private Cut cut(int fill, int stroke, float k) { if (Holo.violet && stroke == 0 && fill != ACC) stroke = Color.argb(20, 255, 255, 255); Cut x = new Cut(Holo.violet && fill != ACC ? Color.argb(235, 18, 18, 22) : fill, stroke, dp(k), dp(1)); x.holo = !Holo.violet && fill != ACC && Color.alpha(fill) < 255; return x; }
+    private Cut cut(int fill, int stroke, float k) { if (Holo.soft && stroke == 0 && fill != ACC) stroke = Holo.gold ? Color.argb(60, 232, 196, 120) : Color.argb(20, 255, 255, 255); Cut x = new Cut(Holo.soft && fill != ACC ? (Holo.gold ? Color.argb(215, 30, 21, 11) : Color.argb(235, 18, 18, 22)) : fill, stroke, dp(k), dp(1)); x.holo = !Holo.soft && fill != ACC && Color.alpha(fill) < 255; return x; }
     private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(18)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
