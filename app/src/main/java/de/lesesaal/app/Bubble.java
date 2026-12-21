@@ -149,7 +149,8 @@ public class Bubble extends Service {
                 return super.dispatchKeyEvent(ev);
             }
         };
-        root.setBackgroundColor(Color.TRANSPARENT);
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor(Build.VERSION.SDK_INT >= 31 ? "#C7040A15" : "#EB040A15"), Color.parseColor(Build.VERSION.SDK_INT >= 31 ? "#D9040A15" : "#F2040A15")});
+        root.setBackground(bg);
         View content = new Dash(this, this::closeDash).build();
         FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
         wl.topMargin = statusBar(); wl.bottomMargin = dp(36);
@@ -208,6 +209,7 @@ public class Bubble extends Service {
         /* echtes Glas: Hintergrund-App unscharf (Android 12+, wenn das Handy es kann) */
 
         p.dimAmount = 0f;
+        if (Build.VERSION.SDK_INT >= 31) { p.flags |= WindowManager.LayoutParams.FLAG_BLUR_BEHIND; p.setBlurBehindRadius(dp(36)); }
         return p;
     }
 

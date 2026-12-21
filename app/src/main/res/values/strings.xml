@@ -5,4 +5,5 @@
     <string name="sc_tutor">AI Assistent</string>
     <string name="sc_planer">Planer</string>
     <string name="sc_schach">Schach</string>
+    <string name="a11y_desc">Lumen liest den Text auf deinem Bildschirm nur dann, wenn du im Dashboard auf „Bildschirm lesen“ tippst, und schickt ihn an deinen AI Assistenten. Sonst passiert nichts.</string>
 </resources>

@@ -222,7 +222,7 @@ public class Dash {
         acts.addView(toNote, wrapR(8)); acts.addView(toChat, wrapR(8)); acts.addView(toRem, wrapR(0));
         ap.addView(acts, lp(-1, -2, 12));
         TextView go = bigBtn("✦  Claude fragen");
-        String[] lastQ = {""};
+        String[] lastQ = {""}, scrCtx = {""};
         Runnable ask = () -> {
             String s = q.getText().toString().trim(); if (s.isEmpty()) return; hideKb(q); lastQ[0] = s;
             ap.setVisibility(View.VISIBLE); ans.setText("…"); ans.setAlpha(0.6f);
@@ -232,8 +232,23 @@ public class Dash {
                 public void partial(String t) { ans.post(() -> { ans.setAlpha(1f); ans.setText(clean(t)); }); }
                 public void done(String t) { ans.post(() -> { ans.setAlpha(1f); ans.setText(clean(t)); ans.setScaleX(.98f); ans.setScaleY(.98f); ans.animate().scaleX(1f).scaleY(1f).setDuration(180).start(); }); }
             });
-            engine.ask(id, s, "ki");
+            engine.ask(id, s + scrCtx[0], "ki"); scrCtx[0] = "";
         };
+        TextView scr = chip("📱 Bildschirm lesen", true);
+        scr.setOnClickListener(v -> {
+            if (!ScreenReader.on()) {
+                Toast.makeText(c, "Einmal erlauben: unter „Installierte Apps“ → „Lumen · Bildschirm lesen“ einschalten", Toast.LENGTH_LONG).show();
+                try { c.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {}
+                close.close(); return;
+            }
+            String[] sc = ScreenReader.read();
+            if (sc == null || sc[1].isEmpty()) { Toast.makeText(c, "Auf dem Bildschirm war kein Text zu finden.", Toast.LENGTH_SHORT).show(); return; }
+            if (q.getText().toString().trim().isEmpty()) q.setText("Was ist auf meinem Bildschirm? Fass es kurz zusammen und hilf mir damit.");
+            scrCtx[0] = "\n\n[BILDSCHIRM – sichtbarer Text der App „" + sc[0] + "“]\n" + sc[1];
+            Toast.makeText(c, "📱 " + sc[0] + " gelesen", Toast.LENGTH_SHORT).show();
+            ask.run();
+        });
+        r.addView(scr, wrapR(8));
         for (String[] k : quick) { TextView ch = chip(k[0], false); ch.setOnClickListener(v -> { q.setText(k[1]); ask.run(); }); r.addView(ch, wrapR(8)); }
         go.setOnClickListener(v -> ask.run());
         p.addView(go, lp(-1, -2, 14));
