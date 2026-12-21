@@ -17,15 +17,48 @@ import android.widget.FrameLayout;
 
 /** Hologramm-Look: drehende HUD-Ringe, Scanlines, aufsteigende Lichtrauten, Projektions-Animationen. */
 public class Holo extends View {
-    static final int ACC = Color.parseColor("#7FD4FF");
+    static int ACC = Color.parseColor("#7FD4FF");
+    static boolean violet = false;
+    private static final String[][] PAL = {
+        {"7FD4FF", "A78BFA"},
+        {"BFEFFF", "DDD6FE"},
+        {"E9F9FF", "F5F3FF"},
+        {"DFF6FF", "F1ECFF"},
+        {"EAF8FF", "F4F0FF"},
+        {"040A15", "06040D"},
+        {"06101F", "0B0716"},
+        {"0C1A30", "170F2C"},
+        {"0A1628", "120B22"},
+        {"102540", "24123F"},
+        {"0A1E3A", "1B0F3A"},
+        {"02060E", "04020A"},
+        {"F2F7FF", "F6F3FF"},
+        {"8FA6C4", "A99CC4"},
+        {"4D78A8", "7A5BB0"},
+        {"5B86B4", "8A6BC4"},
+        {"CFEFFF", "E4DCFF"},
+        {"F0607A", "F0607A"}};
+    /** Farbe passend zum Stil: Eiskalt (Cyan) oder Lumen (Violett). */
+    static int c(String hex) {
+        String h = hex.startsWith("#") ? hex.substring(1) : hex;
+        if (violet) { String a = h.length() == 8 ? h.substring(0, 2) : "", rgb = h.length() == 8 ? h.substring(2) : h; for (String[] m : PAL) if (m[0].equalsIgnoreCase(rgb)) { h = a + m[1]; break; } }
+        return Color.parseColor("#" + h);
+    }
+    static int acc(int a) { return violet ? Color.argb(a, 167, 139, 250) : Holo.acc(a); }
+    static int light(int a) { return violet ? Color.argb(a, 221, 214, 254) : Holo.light(a); }
+    static int deep(int a) { return violet ? Color.argb(a, 56, 30, 100) : Color.argb(a, 22, 56, 98); }
+    static void load(Context c) {
+        try { violet = "lumen".equals(new org.json.JSONObject(c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}")).optString("skin")); } catch (Exception e) { violet = false; }
+        ACC = c("#7FD4FF");
+    }
     private final Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint(), beam = new Paint(), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float d; private float t = 0, spin = 0; private ValueAnimator va, sv; private final float strength;
 
     public Holo(Context c, float strength) {
         super(c); d = c.getResources().getDisplayMetrics().density; this.strength = strength;
         ln.setStyle(Paint.Style.STROKE); ln.setColor(ACC);
-        scan.setColor(Color.argb((int) (10 * strength + 4), 127, 212, 255));
-        dot.setColor(Color.parseColor("#BFEFFF")); dot.setShadowLayer(6 * d, 0, 0, ACC);
+        scan.setColor(Holo.acc((int) (10 * strength + 4)));
+        dot.setColor(Holo.c("#BFEFFF")); dot.setShadowLayer(6 * d, 0, 0, ACC);
         setLayerType(LAYER_TYPE_HARDWARE, null);
     }
 
@@ -73,7 +106,7 @@ public class Holo extends View {
         }
         /* Lichtstreifen */
         float by = ((t / 9f) % 1f) * (H + 240 * d) - 120 * d;
-        beam.setShader(new LinearGradient(0, by - 60 * d, 0, by + 60 * d, new int[]{0, Color.argb((int) (22 * strength), 127, 212, 255), 0}, null, Shader.TileMode.CLAMP));
+        beam.setShader(new LinearGradient(0, by - 60 * d, 0, by + 60 * d, new int[]{0, Holo.acc((int) (22 * strength)), 0}, null, Shader.TileMode.CLAMP));
         c.drawRect(0, by - 60 * d, W, by + 60 * d, beam);
         /* Scanlines */
         for (float y = 0; y < H; y += 3 * d) c.drawRect(0, y, W, y + Math.max(1, d * .6f), scan);
@@ -105,7 +138,7 @@ public class Holo extends View {
 
     /** Kurzer heller Blitz über der ganzen Fläche. */
     static void flash(FrameLayout root, float from) {
-        View f = new View(root.getContext()); f.setBackgroundColor(Color.parseColor("#DFF6FF")); f.setAlpha(from); f.setElevation(40 * root.getResources().getDisplayMetrics().density);
+        View f = new View(root.getContext()); f.setBackgroundColor(Holo.c("#DFF6FF")); f.setAlpha(from); f.setElevation(40 * root.getResources().getDisplayMetrics().density);
         root.addView(f, new FrameLayout.LayoutParams(-1, -1));
         f.animate().alpha(0f).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(f)).start();
     }
@@ -114,11 +147,11 @@ public class Holo extends View {
     static void scan(FrameLayout root) {
         float d = root.getResources().getDisplayMetrics().density;
         View s = new View(root.getContext());
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, Color.parseColor("#E9F9FF"), 0});
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, Holo.c("#E9F9FF"), 0});
         s.setBackground(g); s.setElevation(20 * d);
         root.addView(s, new FrameLayout.LayoutParams(-1, (int) (3 * d)));
         View glow = new View(root.getContext());
-        glow.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, Color.argb(70, 127, 212, 255), 0}));
+        glow.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[]{0, Holo.acc(70), 0}));
         glow.setElevation(19 * d);
         root.addView(glow, new FrameLayout.LayoutParams(-1, (int) (40 * d)));
         root.post(() -> {
@@ -133,7 +166,7 @@ public class Holo extends View {
     static void ripple(FrameLayout root, float x, float y) {
         float d = root.getResources().getDisplayMetrics().density;
         View r = new View(root.getContext());
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setStroke((int) (1.5f * d), Color.parseColor("#BFEFFF"));
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setStroke((int) (1.5f * d), Holo.c("#BFEFFF"));
         r.setBackground(g); r.setRotation(45); r.setElevation(30 * d);
         int s = (int) (12 * d);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s); r.setX(x - s / 2f); r.setY(y - s / 2f);

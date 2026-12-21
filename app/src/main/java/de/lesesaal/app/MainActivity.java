@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
         web.setHorizontalScrollBarEnabled(false);
 
         /* Startbildschirm, bis Lumen geladen ist (claude.ai bleibt unsichtbar) */
+        Holo.load(this);
         float dp = getResources().getDisplayMetrics().density;
         LinearLayout sp = new LinearLayout(this);
         sp.setOrientation(LinearLayout.VERTICAL);

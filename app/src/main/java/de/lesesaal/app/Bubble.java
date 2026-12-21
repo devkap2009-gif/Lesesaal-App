@@ -80,8 +80,8 @@ public class Bubble extends Service {
         FrameLayout f = new FrameLayout(this);
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
-        bg.setColor(Color.parseColor("#0B0B10"));
-        bg.setStroke(dp(2), Color.parseColor("#7FD4FF"));
+        bg.setColor(Holo.c("#0B0B10"));
+        bg.setStroke(dp(2), Holo.c("#7FD4FF"));
         f.setBackground(bg);
         f.setElevation(dp(8));
         ImageView ic = new ImageView(this);
@@ -121,7 +121,7 @@ public class Bubble extends Service {
         if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         FrameLayout f = new FrameLayout(this);
         View pill = new View(this);
-        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#907FD4FF"));
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Holo.c("#907FD4FF"));
         pill.setBackground(g);
         f.addView(pill, new FrameLayout.LayoutParams(dp(64), dp(5), Gravity.CENTER));
         handle = f;
@@ -143,13 +143,14 @@ public class Bubble extends Service {
 
     @SuppressLint("ClickableViewAccessibility")
     private void buildDash() {
+        Holo.load(this);
         FrameLayout root = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
                 if (ev.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP) { closeDash(); return true; }
                 return super.dispatchKeyEvent(ev);
             }
         };
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor(Build.VERSION.SDK_INT >= 31 ? "#C7040A15" : "#EB040A15"), Color.parseColor(Build.VERSION.SDK_INT >= 31 ? "#D9040A15" : "#F2040A15")});
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Holo.c(Build.VERSION.SDK_INT >= 31 ? "#C7040A15" : "#EB040A15"), Holo.c(Build.VERSION.SDK_INT >= 31 ? "#D9040A15" : "#F2040A15")});
         root.setBackground(bg);
         View content = new Dash(this, this::closeDash).build();
         FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
@@ -161,7 +162,7 @@ public class Bubble extends Service {
         root.addView(x, xl);
         FrameLayout grip = new FrameLayout(this);
         View pill = new View(this);
-        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#B07FD4FF"));
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Holo.c("#B07FD4FF"));
         pill.setBackground(g);
         grip.addView(pill, new FrameLayout.LayoutParams(dp(80), dp(5), Gravity.CENTER));
         grip.setOnTouchListener(new View.OnTouchListener() {
@@ -240,9 +241,9 @@ public class Bubble extends Service {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.parseColor("#000000"));
+        bg.setColor(Holo.c("#000000"));
         bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), Color.parseColor("#4D78A8"));
+        bg.setStroke(dp(1), Holo.c("#4D78A8"));
         box.setBackground(bg);
         box.setClipToOutline(true);
         box.setElevation(dp(12));
@@ -251,7 +252,7 @@ public class Bubble extends Service {
         bar.setPadding(dp(14), dp(6), dp(6), dp(6));
         TextView t = new TextView(this);
         t.setText("Lumen");
-        t.setTextColor(Color.parseColor("#7FD4FF"));
+        t.setTextColor(Holo.c("#7FD4FF"));
         t.setTextSize(15);
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(btn("⤢", v -> { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("route", "tutor")); togglePanel(); }));
@@ -287,7 +288,7 @@ public class Bubble extends Service {
     private TextView btn(String s, View.OnClickListener l) {
         TextView b = new TextView(this);
         b.setText(s);
-        b.setTextColor(Color.parseColor("#EDEDED"));
+        b.setTextColor(Holo.c("#EDEDED"));
         b.setTextSize(17);
         b.setGravity(Gravity.CENTER);
         b.setOnClickListener(l);

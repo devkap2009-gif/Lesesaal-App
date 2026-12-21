@@ -28,8 +28,8 @@ import java.util.Locale;
 
 /** Eigenes, natives Schnell-Dashboard (ohne WebView): Uhr, Heute, nächste Klausur, Schnell-Erinnerung, KI-Frage, Kacheln. */
 public class Dash {
-    static final int ACC = Color.parseColor("#7FD4FF"), ACC2 = Color.parseColor("#7FD4FF"), FG = Color.parseColor("#F2F7FF"), MUTED = Color.parseColor("#8FA6C4"),
-            PANEL = Color.parseColor("#4D0A1628"), FIELD = Color.parseColor("#26FFFFFF"), EDGE = 0, INK = Color.parseColor("#06101F");
+    static int ACC = Holo.c("#7FD4FF"), ACC2 = Holo.c("#7FD4FF"), FG = Holo.c("#F2F7FF"), MUTED = Holo.c("#8FA6C4"),
+            PANEL = Holo.c("#4D0A1628"), FIELD = Holo.c("#26FFFFFF"), EDGE = 0, INK = Holo.c("#06101F");
     interface Close { void close(); }
     interface Engine { void ask(String id, String q, String mode); boolean ready(); }
     interface Answer { void partial(String text); void done(String text); }
@@ -41,24 +41,25 @@ public class Dash {
     static void save(Context c, String json) { c.getSharedPreferences(Notif.PREF, 0).edit().putString("dash", json == null ? "{}" : json).apply(); }
 
     private final Context c; private final Close close; private final float dpv;
-    Dash(Context c, Close close) { this.c = c; this.close = close; this.dpv = c.getResources().getDisplayMetrics().density; }
+    Dash(Context c, Close close) { this.c = c; this.close = close; this.dpv = c.getResources().getDisplayMetrics().density;
+        Holo.load(c); ACC = Holo.c("#7FD4FF"); ACC2 = ACC; FG = Holo.c("#F2F7FF"); MUTED = Holo.c("#8FA6C4"); PANEL = Holo.c("#4D0A1628"); INK = Holo.c("#06101F"); }
     private int dp(float v) { return (int) (v * dpv); }
 
     /* Panel mit abgeschrägter Ecke oben links und unten rechts (wie die Vorlage) */
     static class Cut extends android.graphics.drawable.Drawable {
         final android.graphics.Paint f = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), hl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), sc = new android.graphics.Paint(); final float k; boolean holo; final int fillC;
-        Cut(int fill, int stroke, float k, float sw) { fillC = fill; f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; hl.setColor(ACC); hl.setStrokeWidth(sw * 1.5f); hl.setStyle(android.graphics.Paint.Style.STROKE); sc.setColor(Color.argb(12, 127, 212, 255)); }
+        Cut(int fill, int stroke, float k, float sw) { fillC = fill; f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; hl.setColor(ACC); hl.setStrokeWidth(sw * 1.5f); hl.setStyle(android.graphics.Paint.Style.STROKE); sc.setColor(Holo.acc(12)); }
         @Override public void draw(android.graphics.Canvas c) {
             android.graphics.Rect b = getBounds(); float h = st.getStrokeWidth() / 2, l = b.left + h, t = b.top + h, r = b.right - h, bo = b.bottom - h;
             android.graphics.Path p = new android.graphics.Path(); float rad = Math.min(k * 1.7f, (bo - t) / 2); p.addRoundRect(new android.graphics.RectF(l, t, r, bo), rad, rad, android.graphics.Path.Direction.CW);
             if (holo) {
-                f.setShader(new android.graphics.LinearGradient(l, t, r * .6f, bo, new int[]{Color.argb(Math.min(255, Color.alpha(fillC) + 40), 22, 56, 98), fillC}, null, android.graphics.Shader.TileMode.CLAMP));
+                f.setShader(new android.graphics.LinearGradient(l, t, r * .6f, bo, new int[]{Holo.deep(Math.min(255, Color.alpha(fillC) + 40)), fillC}, null, android.graphics.Shader.TileMode.CLAMP));
                 c.drawPath(p, f);
                 c.save(); c.clipPath(p); float u = sw() * 3; for (float y = t; y < bo; y += u) c.drawRect(l, y, r, y + sw() * .7f, sc);
-                android.graphics.Paint tl = new android.graphics.Paint(); tl.setShader(new android.graphics.LinearGradient(l, t, r, t, new int[]{0, Color.argb(160, 127, 212, 255), 0}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(l, t, r, t + sw(), tl); c.restore();
-                hl.setStrokeWidth(sw()); hl.setShader(new android.graphics.LinearGradient(l, t, r, bo, new int[]{Color.argb(120, 191, 239, 255), Color.argb(20, 127, 212, 255), Color.argb(70, 127, 212, 255)}, null, android.graphics.Shader.TileMode.CLAMP));
+                android.graphics.Paint tl = new android.graphics.Paint(); tl.setShader(new android.graphics.LinearGradient(l, t, r, t, new int[]{0, Holo.acc(160), 0}, null, android.graphics.Shader.TileMode.CLAMP)); c.drawRect(l, t, r, t + sw(), tl); c.restore();
+                hl.setStrokeWidth(sw()); hl.setShader(new android.graphics.LinearGradient(l, t, r, bo, new int[]{Holo.light(120), Holo.acc(20), Holo.acc(70)}, null, android.graphics.Shader.TileMode.CLAMP));
                 c.drawPath(p, hl);
-                android.graphics.Paint gl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); gl.setShader(new android.graphics.RadialGradient(l, t, Math.max(1, (r - l) * .8f), Color.argb(46, 127, 212, 255), 0, android.graphics.Shader.TileMode.CLAMP));
+                android.graphics.Paint gl = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); gl.setShader(new android.graphics.RadialGradient(l, t, Math.max(1, (r - l) * .8f), Holo.acc(46), 0, android.graphics.Shader.TileMode.CLAMP));
                 c.save(); c.clipPath(p); c.drawRect(l, t, r, bo, gl); c.restore();
             } else c.drawPath(p, f);
             if (st.getColor() != 0) c.drawPath(p, st);
@@ -74,9 +75,9 @@ public class Dash {
     private LinearLayout.LayoutParams lp(int w, int h, int top) { LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(w, h); p.topMargin = dp(top); return p; }
     private int kindColor(String k) {
         switch (k == null ? "" : k) {
-            case "schule": return Color.parseColor("#7CBEF6"); case "gym": return Color.parseColor("#85CB94"); case "pflicht": return Color.parseColor("#D6B265");
-            case "klausur": case "test": return Color.parseColor("#F19BAE"); case "hausaufgabe": return Color.parseColor("#D6B265"); case "rem": return Color.parseColor("#D1A3E6");
-            default: return Color.parseColor("#F1A084");
+            case "schule": return Holo.c("#7CBEF6"); case "gym": return Holo.c("#85CB94"); case "pflicht": return Holo.c("#D6B265");
+            case "klausur": case "test": return Holo.c("#F19BAE"); case "hausaufgabe": return Holo.c("#D6B265"); case "rem": return Holo.c("#D1A3E6");
+            default: return Holo.c("#F1A084");
         }
     }
     private void open(String route, String ask) {
@@ -131,9 +132,9 @@ public class Dash {
         TextClock clock = new TextClock(c);
         clock.setFormat24Hour("HH:mm"); clock.setFormat12Hour("HH:mm");
         clock.setTextSize(52); clock.setTextColor(FG); clock.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
-        clock.setShadowLayer(dp(12), 0, 0, Color.parseColor("#997FD4FF"));
+        clock.setShadowLayer(dp(12), 0, 0, Holo.c("#997FD4FF"));
         android.animation.ValueAnimator pulse = android.animation.ValueAnimator.ofFloat(8f, 18f); pulse.setDuration(2600); pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE); pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
-        pulse.addUpdateListener(a -> clock.setShadowLayer(dp((float) a.getAnimatedValue()), 0, 0, Color.parseColor("#B37FD4FF")));
+        pulse.addUpdateListener(a -> clock.setShadowLayer(dp((float) a.getAnimatedValue()), 0, 0, Holo.c("#B37FD4FF")));
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { pulse.start(); } public void onViewDetachedFromWindow(View v) { pulse.cancel(); } });
         head.addView(clock);
         LinearLayout dd = new LinearLayout(c); dd.setOrientation(LinearLayout.VERTICAL); dd.setPadding(dp(14), 0, 0, 0);
@@ -271,12 +272,12 @@ public class Dash {
     private View focusPanel() {
         SharedPreferences sp = c.getSharedPreferences(Notif.PREF, 0);
         LinearLayout p = panel("FOKUS · TIEFE ARBEIT");
-        TextView big = tv("25:00", 46, FG, false); big.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); big.setShadowLayer(dp(10), 0, 0, Color.parseColor("#997FD4FF"));
+        TextView big = tv("25:00", 46, FG, false); big.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); big.setShadowLayer(dp(10), 0, 0, Holo.c("#997FD4FF"));
         p.addView(big, lp(-1, -2, 6));
         String today = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(new Date());
         TextView sub = tv("Heute: " + (today.equals(sp.getString("fday", "")) ? sp.getInt("fcount", 0) : 0) + " Sitzungen", 14, MUTED, false); p.addView(sub);
         android.widget.ProgressBar bar = new android.widget.ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(1000);
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC)); bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#33FFFFFF")));
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC)); bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Holo.c("#33FFFFFF")));
         p.addView(bar, lp(-1, dp(6), 12));
         LinearLayout r = row(); TextView st = chip("Start", true), rs = chip("Zurücksetzen", false), m5 = chip("5 Min. Pause", false);
         r.addView(st, wrapR(8)); r.addView(m5, wrapR(8)); r.addView(rs, wrapR(0)); p.addView(r, lp(-1, -2, 12));
@@ -341,7 +342,7 @@ public class Dash {
             int n = 0;
             for (JSONObject o : all) {
                 if (o == null || (o.optString("t").trim().isEmpty() && o.optString("x").trim().isEmpty()) || n++ >= 25) continue;
-                LinearLayout it = new LinearLayout(c); it.setOrientation(LinearLayout.VERTICAL); it.setPadding(dp(12), dp(10), dp(12), dp(10)); it.setBackground(box(Color.parseColor("#1A7FD4FF"), 0));
+                LinearLayout it = new LinearLayout(c); it.setOrientation(LinearLayout.VERTICAL); it.setPadding(dp(12), dp(10), dp(12), dp(10)); it.setBackground(box(Holo.c("#1A7FD4FF"), 0));
                 TextView h = tv(o.optString("t", "Notiz"), 15, FG, true); it.addView(h);
                 TextView x = tv(o.optString("x", "").replaceAll("[#*_`>]", "").trim(), 13, MUTED, false); x.setMaxLines(2); x.setEllipsize(android.text.TextUtils.TruncateAt.END); x.setLineSpacing(0, 1.2f);
                 if (x.getText().length() > 0) it.addView(x, lp(-1, -2, 4));
@@ -394,9 +395,9 @@ public class Dash {
         JSONObject ex = D.optJSONObject("exam");
         if (ex != null) {
             LinearLayout ec = new LinearLayout(c); ec.setGravity(Gravity.CENTER_VERTICAL); ec.setPadding(dp(14), dp(12), dp(14), dp(12));
-            ec.setBackground(cut(Color.parseColor("#33F0607A"), 0, 12));
+            ec.setBackground(cut(Holo.c("#33F0607A"), 0, 12));
             ec.addView(tv("📝  " + ex.optString("title"), 15, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
-            ec.addView(tv(ex.optString("when"), 13, Color.parseColor("#F0607A"), false));
+            ec.addView(tv(ex.optString("when"), 13, Holo.c("#F0607A"), false));
             col.addView(ec, lp(-1, -2, 0));
         }
         for (int i = 0; i < 7; i++) {
@@ -440,8 +441,8 @@ public class Dash {
             android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f); va.setDuration(700); va.setInterpolator(new android.view.animation.DecelerateInterpolator()); va.addUpdateListener(x -> { anim = (float) x.getAnimatedValue(); invalidate(); }); post(va::start); }
         private void node(android.graphics.Canvas cv, float cx, float cy, String t, String s, boolean hi) {
             float w = Math.min(getWidth() * 0.44f, Math.max(txt.measureText(t), small.measureText(s)) + dp(22)), h = dp(40);
-            fill.setColor(Color.parseColor("#E60A1628")); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill);
-            line.setColor(hi ? ACC : Color.parseColor("#4D78A8")); line.setStrokeWidth(dp(hi ? 2 : 1.3f)); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, line);
+            fill.setColor(Holo.c("#E60A1628")); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill);
+            line.setColor(hi ? ACC : Holo.c("#4D78A8")); line.setStrokeWidth(dp(hi ? 2 : 1.3f)); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, line);
             String tt = t; while (txt.measureText(tt) > w - dp(12) && tt.length() > 4) tt = tt.substring(0, tt.length() - 2) + "…";
             cv.drawText(tt, cx, cy - dp(2), txt); cv.drawText(s, cx, cy + dp(13), small);
         }
@@ -452,13 +453,13 @@ public class Dash {
             for (int i = 0; i < n; i++) {
                 float ox = W * (i + 1) / (n + 1);
                 Opt o = L.get(i); boolean hi = i == best;
-                line.setColor(hi ? ACC : Color.parseColor("#5B86B4")); line.setStrokeWidth(dp(hi ? 3.2f : 1.8f) * (0.3f + 0.7f * o.p / 100f) + dp(1));
+                line.setColor(hi ? ACC : Holo.c("#5B86B4")); line.setStrokeWidth(dp(hi ? 3.2f : 1.8f) * (0.3f + 0.7f * o.p / 100f) + dp(1));
                 android.graphics.Path pa = new android.graphics.Path(); pa.moveTo(W / 2, ry + dp(20)); pa.cubicTo(W / 2, (ry + oy) / 2, ox, (ry + oy) / 2, ox, oy - dp(20));
                 android.graphics.Path pb = new android.graphics.Path(); pb.moveTo(ox, oy + dp(20)); pb.cubicTo(ox, (oy + gy) / 2, W / 2, (oy + gy) / 2, W / 2, gy - dp(20));
                 android.graphics.PathMeasure pm = new android.graphics.PathMeasure(pa, false); android.graphics.Path seg = new android.graphics.Path(); pm.getSegment(0, pm.getLength() * Math.min(1f, anim * 2), seg, true); cv.drawPath(seg, line);
                 pm = new android.graphics.PathMeasure(pb, false); seg = new android.graphics.Path(); pm.getSegment(0, pm.getLength() * Math.max(0f, anim * 2 - 1), seg, true); cv.drawPath(seg, line);
             }
-            if (n >= 2) { android.graphics.Paint d = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); d.setColor(Color.parseColor("#F0607A")); d.setStyle(android.graphics.Paint.Style.STROKE); d.setStrokeWidth(dp(1.6f)); d.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(5), dp(4)}, 0)); d.setAlpha((int) (255 * anim));
+            if (n >= 2) { android.graphics.Paint d = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); d.setColor(Holo.c("#F0607A")); d.setStyle(android.graphics.Paint.Style.STROKE); d.setStrokeWidth(dp(1.6f)); d.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(5), dp(4)}, 0)); d.setAlpha((int) (255 * anim));
                 cv.drawLine(W / (n + 1), oy + dp(26), W * n / (n + 1), oy + dp(26), d); }
             node(cv, W / 2, ry, goal, "100 %", false);
             for (int i = 0; i < n; i++) { Opt o = L.get(i); node(cv, W * (i + 1) / (n + 1), oy, o.name, o.p + " %", i == best); }
@@ -472,7 +473,7 @@ public class Dash {
         LinearLayout p = panel("IMPLIKATIONS-KARTE");
         EditText g = field("Entscheidung / Ziel", false); g.setText(goal[0]); p.addView(g, lp(-1, -2, 10));
         MapView mv = new MapView(L, goal[0]); p.addView(mv, lp(-1, dp(300), 10));
-        LinearLayout ev = panel("AUSWERTUNG"); TextView evBig = tv("", 34, FG, false); evBig.setShadowLayer(dp(8), 0, 0, Color.parseColor("#667FD4FF")); TextView evSub = tv("", 14, MUTED, false);
+        LinearLayout ev = panel("AUSWERTUNG"); TextView evBig = tv("", 34, FG, false); evBig.setShadowLayer(dp(8), 0, 0, Holo.c("#667FD4FF")); TextView evSub = tv("", 14, MUTED, false);
         ev.addView(tv("Erwartungswert der besten Option", 15, FG, false), lp(-1, -2, 6)); ev.addView(evBig); ev.addView(evSub);
         Runnable recalc = () -> {
             mv.goal = goal[0]; mv.invalidate();
@@ -587,11 +588,11 @@ public class Dash {
                     boolean allP = true; for (LP.F pf : prem) { boolean b = pf.ev(m); allP &= b; cell(table, b ? "W" : "F", b ? FG : MUTED, false); }
                     boolean cv = concl.ev(m); if (cv) trues++;
                     boolean bad = arg && allP && !cv; if (bad) { valid = false; if (counter == null) { StringBuilder sb = new StringBuilder(); for (Character ch : V) sb.append(ch).append("=").append(m.get(ch) ? "W " : "F "); counter = sb.toString().trim(); } }
-                    cell(table, cv ? "W" : "F", bad ? Color.parseColor("#F0607A") : (cv ? ACC : MUTED), true);
+                    cell(table, cv ? "W" : "F", bad ? Holo.c("#F0607A") : (cv ? ACC : MUTED), true);
                 }
-                if (arg) { verdict.setText(valid ? "✓ Gültig" : "✗ Ungültig"); verdict.setTextColor(valid ? ACC : Color.parseColor("#F0607A")); why.setText(valid ? "In jeder Zeile, in der alle Prämissen wahr sind, ist auch die Konklusion wahr." : "Gegenbeispiel: " + counter + " – Prämissen wahr, Konklusion falsch."); }
-                else { boolean taut = trues == rows, contra = trues == 0; verdict.setText(taut ? "✓ Tautologie" : contra ? "✗ Widerspruch" : "◐ Erfüllbar (kontingent)"); verdict.setTextColor(taut ? ACC : contra ? Color.parseColor("#F0607A") : FG); why.setText(trues + " von " + rows + " Belegungen machen die Formel wahr."); }
-            } catch (Exception e) { verdict.setText("Formel nicht lesbar"); verdict.setTextColor(Color.parseColor("#F0607A")); why.setText(e.getMessage() == null ? "Prüfe Klammern und Operatoren." : e.getMessage()); }
+                if (arg) { verdict.setText(valid ? "✓ Gültig" : "✗ Ungültig"); verdict.setTextColor(valid ? ACC : Holo.c("#F0607A")); why.setText(valid ? "In jeder Zeile, in der alle Prämissen wahr sind, ist auch die Konklusion wahr." : "Gegenbeispiel: " + counter + " – Prämissen wahr, Konklusion falsch."); }
+                else { boolean taut = trues == rows, contra = trues == 0; verdict.setText(taut ? "✓ Tautologie" : contra ? "✗ Widerspruch" : "◐ Erfüllbar (kontingent)"); verdict.setTextColor(taut ? ACC : contra ? Holo.c("#F0607A") : FG); why.setText(trues + " von " + rows + " Belegungen machen die Formel wahr."); }
+            } catch (Exception e) { verdict.setText("Formel nicht lesbar"); verdict.setTextColor(Holo.c("#F0607A")); why.setText(e.getMessage() == null ? "Prüfe Klammern und Operatoren." : e.getMessage()); }
             res.setAlpha(0f); res.setTranslationY(dp(12)); res.animate().alpha(1f).translationY(0).setDuration(260).start();
         };
         go.setOnClickListener(v -> run.run());
@@ -605,7 +606,7 @@ public class Dash {
         col.addView(p); col.addView(res, lp(-1, -2, 12));
         return scroll(col);
     }
-    private void cell(GridLayout g, String s, int col, boolean bold) { TextView t = tv(s, 13, col, bold); t.setPadding(dp(8), dp(5), dp(8), dp(5)); t.setGravity(Gravity.CENTER); t.setBackground(box(Color.TRANSPARENT, Color.parseColor("#334D78A8"))); g.addView(t); }
+    private void cell(GridLayout g, String s, int col, boolean bold) { TextView t = tv(s, 13, col, bold); t.setPadding(dp(8), dp(5), dp(8), dp(5)); t.setGravity(Gravity.CENTER); t.setBackground(box(Color.TRANSPARENT, Holo.c("#334D78A8"))); g.addView(t); }
 
     View buildStart() {
         SharedPreferences p = c.getSharedPreferences(Notif.PREF, 0);
@@ -625,11 +626,11 @@ public class Dash {
 
         /* Jetzt / Als nächstes – live mit Fortschritt */
         live = new LinearLayout(c); live.setOrientation(LinearLayout.VERTICAL); live.setPadding(dp(14), dp(12), dp(14), dp(12));
-        live.setBackground(cut(Color.parseColor("#4D102540"), 0, 14));
+        live.setBackground(cut(Holo.c("#4D102540"), 0, 14));
         liveTitle = tv("", 11, ACC, false); liveTitle.setLetterSpacing(0.16f); live.addView(liveTitle);
         liveMain = tv("", 17, FG, true); live.addView(liveMain, lp(-1, -2, 4));
         liveSub = tv("", 13, MUTED, false); live.addView(liveSub, lp(-1, -2, 2));
-        android.widget.FrameLayout track = new android.widget.FrameLayout(c); track.setBackground(box(Color.parseColor("#33FFFFFF"), 0));
+        android.widget.FrameLayout track = new android.widget.FrameLayout(c); track.setBackground(box(Holo.c("#33FFFFFF"), 0));
         liveBar = new View(c); liveBar.setBackground(box(ACC, 0));
         track.addView(liveBar, new android.widget.FrameLayout.LayoutParams(0, -1));
         liveTrack = track;
@@ -657,9 +658,9 @@ public class Dash {
         JSONObject ex = D.optJSONObject("exam");
         if (ex != null) {
             LinearLayout ec = new LinearLayout(c); ec.setGravity(Gravity.CENTER_VERTICAL); ec.setPadding(dp(14), dp(12), dp(14), dp(12));
-            ec.setBackground(cut(Color.parseColor("#33F0607A"), 0, 12));
+            ec.setBackground(cut(Holo.c("#33F0607A"), 0, 12));
             ec.addView(tv("📝  " + ex.optString("title"), 15, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
-            ec.addView(tv(ex.optString("when"), 13, Color.parseColor("#F0607A"), false));
+            ec.addView(tv(ex.optString("when"), 13, Holo.c("#F0607A"), false));
             col.addView(ec, lp(-1, -2, 12));
         }
 
