@@ -218,6 +218,11 @@ public class Bubble extends Service {
         if (dash != null && dash.getParent() != null) return;
         buildDash();
         /* Hologramm-Projektion: Lichtlinie → klappt auf → Blitz */
+        if (Holo.violet) { /* klassisch: weich von oben einblenden */
+            dash.setTranslationY(-dp(60)); dash.setAlpha(0f); wm.addView(dash, dashParams());
+            dash.animate().translationY(0).alpha(1f).setDuration(320).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start();
+            if (handle != null) handle.setVisibility(View.GONE); return;
+        }
         dash.setPivotY(0); dash.setPivotX(getResources().getDisplayMetrics().widthPixels / 2f);
         dash.setScaleY(.006f); dash.setScaleX(.15f); dash.setAlpha(0f);
         wm.addView(dash, dashParams());
@@ -230,6 +235,7 @@ public class Bubble extends Service {
 
     private void closeDash() {
         if (dash == null || dash.getParent() == null) return;
+        if (Holo.violet) { dash.animate().translationY(-dp(60)).alpha(0f).setDuration(220).withEndAction(() -> { try { wm.removeView(dash); } catch (Exception ignored) {} dash.setTranslationY(0); dash.setAlpha(1f); if (handle != null) handle.setVisibility(View.VISIBLE); }).start(); return; }
         if (dash instanceof FrameLayout) Holo.flash((FrameLayout) dash, .35f);
         dash.setPivotY(0);
         dash.animate().scaleY(.006f).setDuration(180).setInterpolator(new android.view.animation.AccelerateInterpolator(1.5f)).withEndAction(() ->

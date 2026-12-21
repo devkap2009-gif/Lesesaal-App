@@ -18,25 +18,25 @@ import android.widget.FrameLayout;
 /** Hologramm-Look: drehende HUD-Ringe, Scanlines, aufsteigende Lichtrauten, Projektions-Animationen. */
 public class Holo extends View {
     static int ACC = Color.parseColor("#7FD4FF");
-    static boolean violet = false;
+    static boolean violet = false; // = klassischer Lumen-Stil (Schwarz, Grau, Violett)
     private static final String[][] PAL = {
-        {"7FD4FF", "A78BFA"},
-        {"BFEFFF", "DDD6FE"},
-        {"E9F9FF", "F5F3FF"},
-        {"DFF6FF", "F1ECFF"},
-        {"EAF8FF", "F4F0FF"},
-        {"040A15", "06040D"},
-        {"06101F", "0B0716"},
-        {"0C1A30", "170F2C"},
-        {"0A1628", "120B22"},
-        {"102540", "24123F"},
-        {"0A1E3A", "1B0F3A"},
-        {"02060E", "04020A"},
-        {"F2F7FF", "F6F3FF"},
-        {"8FA6C4", "A99CC4"},
-        {"4D78A8", "7A5BB0"},
-        {"5B86B4", "8A6BC4"},
-        {"CFEFFF", "E4DCFF"},
+        {"7FD4FF", "A07FF5"},
+        {"BFEFFF", "D9C9FF"},
+        {"E9F9FF", "F3EEFF"},
+        {"DFF6FF", "EDE6FF"},
+        {"EAF8FF", "FFFFFF"},
+        {"040A15", "000000"},
+        {"06101F", "0A0A0D"},
+        {"0C1A30", "141418"},
+        {"0A1628", "101014"},
+        {"102540", "17171C"},
+        {"0A1E3A", "0B0B0E"},
+        {"02060E", "000000"},
+        {"F2F7FF", "FFFFFF"},
+        {"8FA6C4", "9A9AA3"},
+        {"4D78A8", "2A2A31"},
+        {"5B86B4", "3A3A44"},
+        {"CFEFFF", "E3D8FF"},
         {"F0607A", "F0607A"}};
     /** Farbe passend zum Stil: Eiskalt (Cyan) oder Lumen (Violett). */
     static int c(String hex) {
@@ -44,9 +44,9 @@ public class Holo extends View {
         if (violet) { String a = h.length() == 8 ? h.substring(0, 2) : "", rgb = h.length() == 8 ? h.substring(2) : h; for (String[] m : PAL) if (m[0].equalsIgnoreCase(rgb)) { h = a + m[1]; break; } }
         return Color.parseColor("#" + h);
     }
-    static int acc(int a) { return violet ? Color.argb(a, 167, 139, 250) : Holo.acc(a); }
-    static int light(int a) { return violet ? Color.argb(a, 221, 214, 254) : Holo.light(a); }
-    static int deep(int a) { return violet ? Color.argb(a, 56, 30, 100) : Color.argb(a, 22, 56, 98); }
+    static int acc(int a) { return violet ? Color.argb(a, 160, 127, 245) : Color.argb(a, 127, 212, 255); }
+    static int light(int a) { return violet ? Color.argb(a, 217, 201, 255) : Color.argb(a, 191, 239, 255); }
+    static int deep(int a) { return violet ? Color.argb(a, 30, 30, 36) : Color.argb(a, 22, 56, 98); }
     static void load(Context c) {
         try { violet = "lumen".equals(new org.json.JSONObject(c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}")).optString("skin")); } catch (Exception e) { violet = false; }
         ACC = c("#7FD4FF");
@@ -94,6 +94,12 @@ public class Holo extends View {
 
     @Override protected void onDraw(Canvas c) {
         int W = getWidth(), H = getHeight(); if (W == 0) return;
+        if (violet) { /* klassisch: zwei weiche violette Lichter, die langsam wandern */
+            float a1 = (float) Math.sin(t / 9f), a2 = (float) Math.cos(t / 12f);
+            glow(c, W * (.8f + .1f * a1), H * (.08f + .05f * a2), W * .9f, Color.argb((int) (60 * strength), 160, 127, 245));
+            glow(c, W * (.15f + .1f * a2), H * (.85f + .05f * a1), W * .8f, Color.argb((int) (36 * strength), 120, 90, 230));
+            return;
+        }
         int a = (int) (70 * strength);
         int boost = (int) Math.min(255, a + spin * 1.2f);
         ring(c, W + 30 * d, -20 * d, 220 * d, t + spin, boost);
@@ -112,10 +118,14 @@ public class Holo extends View {
         for (float y = 0; y < H; y += 3 * d) c.drawRect(0, y, W, y + Math.max(1, d * .6f), scan);
     }
 
+    private final Paint gp = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private void glow(Canvas c, float x, float y, float r, int col) { gp.setShader(new android.graphics.RadialGradient(x, y, r, col, 0, Shader.TileMode.CLAMP)); c.drawCircle(x, y, r, gp); }
+
     /* ---------- Hilfen ---------- */
 
     /** Panel wird wie ein Hologramm aus einer Linie projiziert (mit kurzem Zucken). */
     static void project(View v, long delay) {
+        if (violet) { float d = v.getResources().getDisplayMetrics().density; v.setAlpha(0f); v.setTranslationY(16 * d); v.animate().alpha(1f).translationY(0).setStartDelay(delay).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator(2f)).start(); return; }
         v.setPivotY(0); v.setAlpha(0f); v.setScaleY(.03f);
         ObjectAnimator grow = ObjectAnimator.ofPropertyValuesHolder(v, PropertyValuesHolder.ofFloat("scaleY", .03f, 1.03f, 1f), PropertyValuesHolder.ofFloat("alpha", 0f, 1f, 1f));
         grow.setDuration(380); grow.setInterpolator(new android.view.animation.DecelerateInterpolator(1.4f));
@@ -128,6 +138,7 @@ public class Holo extends View {
 
     /** Hologramm-Störung: kurzes Zucken und Flackern. */
     static void glitch(View v, long delay) {
+        if (violet) { project(v, delay); return; }
         float d = v.getResources().getDisplayMetrics().density;
         ObjectAnimator g = ObjectAnimator.ofPropertyValuesHolder(v,
             PropertyValuesHolder.ofFloat("translationX", 0, 6 * d, -4 * d, 2 * d, 0),
@@ -138,6 +149,7 @@ public class Holo extends View {
 
     /** Kurzer heller Blitz über der ganzen Fläche. */
     static void flash(FrameLayout root, float from) {
+        if (violet) return;
         View f = new View(root.getContext()); f.setBackgroundColor(Holo.c("#DFF6FF")); f.setAlpha(from); f.setElevation(40 * root.getResources().getDisplayMetrics().density);
         root.addView(f, new FrameLayout.LayoutParams(-1, -1));
         f.animate().alpha(0f).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(f)).start();
@@ -145,6 +157,7 @@ public class Holo extends View {
 
     /** Leuchtender Scanstrahl fährt einmal über die Fläche. */
     static void scan(FrameLayout root) {
+        if (violet) return;
         float d = root.getResources().getDisplayMetrics().density;
         View s = new View(root.getContext());
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.LEFT_RIGHT, new int[]{0, Holo.c("#E9F9FF"), 0});
@@ -167,10 +180,11 @@ public class Holo extends View {
         float d = root.getResources().getDisplayMetrics().density;
         View r = new View(root.getContext());
         android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable(); g.setStroke((int) (1.5f * d), Holo.c("#BFEFFF"));
-        r.setBackground(g); r.setRotation(45); r.setElevation(30 * d);
+        if (violet) { g.setShape(android.graphics.drawable.GradientDrawable.OVAL); g.setStroke(0, 0); g.setColor(Color.argb(60, 160, 127, 245)); }
+        r.setBackground(g); r.setRotation(violet ? 0 : 45); r.setElevation(30 * d);
         int s = (int) (12 * d);
         FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(s, s); r.setX(x - s / 2f); r.setY(y - s / 2f);
         root.addView(r, lp);
-        r.animate().scaleX(7).scaleY(7).rotation(135).alpha(0).setDuration(560).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(r)).start();
+        r.animate().scaleX(violet ? 5 : 7).scaleY(violet ? 5 : 7).rotation(violet ? 0 : 135).alpha(0).setDuration(560).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(r)).start();
     }
 }

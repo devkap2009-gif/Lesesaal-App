@@ -67,7 +67,7 @@ public class Dash {
         private float sw() { return Math.max(1f, st.getStrokeWidth()); }
         @Override public void setAlpha(int a) {} @Override public void setColorFilter(android.graphics.ColorFilter cf) {} @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
-    private Cut cut(int fill, int stroke, float k) { Cut x = new Cut(fill, stroke, dp(k), dp(1)); x.holo = fill != ACC && Color.alpha(fill) < 255; return x; }
+    private Cut cut(int fill, int stroke, float k) { if (Holo.violet && stroke == 0 && fill != ACC) stroke = Color.argb(20, 255, 255, 255); Cut x = new Cut(Holo.violet && fill != ACC ? Color.argb(235, 18, 18, 22) : fill, stroke, dp(k), dp(1)); x.holo = !Holo.violet && fill != ACC && Color.alpha(fill) < 255; return x; }
     private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(18)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
@@ -198,7 +198,7 @@ public class Dash {
     private ScrollView scroll(LinearLayout col) { ScrollView sv = new ScrollView(c); sv.setVerticalScrollBarEnabled(false); col.setPadding(0, dp(2), 0, dp(96)); sv.addView(col); return sv; }
     private LinearLayout panel(String title) {
         LinearLayout p = new LinearLayout(c); p.setOrientation(LinearLayout.VERTICAL); p.setPadding(dp(16), dp(14), dp(16), dp(16)); p.setBackground(cut(PANEL, EDGE, 16));
-        if (title != null) { TextView h = tv(title, 15, ACC, false); h.setLetterSpacing(0.16f); p.addView(h); }
+        if (title != null) { if (Holo.violet) { String tt = title.toLowerCase(Locale.GERMANY); tt = Character.toUpperCase(tt.charAt(0)) + tt.substring(1).replace(" ki", " KI"); TextView h = tv(tt, 16, FG, true); p.addView(h); } else { TextView h = tv(title, 15, ACC, false); h.setLetterSpacing(0.16f); p.addView(h); } }
         return p;
     }
     private TextView chip(String s, boolean on) { TextView b = tv(s, 15, on ? INK : FG, false); b.setPadding(dp(16), dp(9), dp(16), dp(9)); b.setBackground(pill(on ? ACC : FIELD)); if (on) b.setShadowLayer(0, 0, 0, 0); return b; }
