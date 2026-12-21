@@ -38,7 +38,12 @@ public class Dash {
     static void onDone(String id, String t) { Answer a = waiting.remove(id); if (a != null) a.done(t); }
 
     /* Lumen schickt die Daten (7 Tage) – hier gespeichert, damit das Dashboard sofort und ohne Internet da ist */
-    static void save(Context c, String json) { c.getSharedPreferences(Notif.PREF, 0).edit().putString("dash", json == null ? "{}" : json).apply(); }
+    static int TOP = 0, BOTTOM = 0;
+    static void save(Context c, String json) {
+        String old = c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}");
+        c.getSharedPreferences(Notif.PREF, 0).edit().putString("dash", json == null ? "{}" : json).apply();
+        try { if (!new JSONObject(old).optString("skin").equals(new JSONObject(json).optString("skin"))) Bubble.restyle(); } catch (Exception ignored) {}
+    }
 
     private final Context c; private final Close close; private final float dpv;
     Dash(Context c, Close close) { this.c = c; this.close = close; this.dpv = c.getResources().getDisplayMetrics().density;
@@ -136,7 +141,8 @@ public class Dash {
         android.animation.ValueAnimator pulse = android.animation.ValueAnimator.ofFloat(8f, 18f); pulse.setDuration(2600); pulse.setRepeatMode(android.animation.ValueAnimator.REVERSE); pulse.setRepeatCount(android.animation.ValueAnimator.INFINITE);
         pulse.addUpdateListener(a -> clock.setShadowLayer(dp((float) a.getAnimatedValue()), 0, 0, Holo.c("#B37FD4FF")));
         clock.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { pulse.start(); } public void onViewDetachedFromWindow(View v) { pulse.cancel(); } });
-        head.addView(clock);
+        clock.setPadding(dp(22), dp(18), dp(22), dp(18)); head.setClipChildren(false); head.setClipToPadding(false);
+        LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(-2, -2); clp.setMargins(-dp(22), -dp(18), -dp(22 - 0), -dp(18)); head.addView(clock, clp);
         LinearLayout dd = new LinearLayout(c); dd.setOrientation(LinearLayout.VERTICAL); dd.setPadding(dp(14), 0, 0, 0);
         TextClock day = new TextClock(c); day.setFormat24Hour("EEEE"); day.setFormat12Hour("EEEE"); day.setTextSize(17); day.setTextColor(MUTED);
         TextClock dat = new TextClock(c); dat.setFormat24Hour("d. MMM"); dat.setFormat12Hour("d. MMM"); dat.setTextSize(17); dat.setTextColor(MUTED);
@@ -164,7 +170,7 @@ public class Dash {
         };
         rr[0] = root;
         root.addView(new Holo(c, 1f), new android.widget.FrameLayout.LayoutParams(-1, -1));
-        LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), dp(10), dp(18), 0);
+        LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), TOP + dp(10), dp(18), BOTTOM);
         View hd = header(); outer.addView(hd); Holo.glitch(hd, 260);
         LinearLayout tabs = new LinearLayout(c);
         String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"planer", "Planer"}, {"notizen", "Notizen"}};

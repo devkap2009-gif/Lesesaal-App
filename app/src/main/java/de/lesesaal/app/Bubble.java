@@ -52,6 +52,7 @@ public class Bubble extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        inst = this;
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         foreground();
         if (!allowed(this)) return START_STICKY;
@@ -117,12 +118,22 @@ public class Bubble extends Service {
 
     /* Kleiner Strich oben: nach unten wischen öffnet das Dashboard */
     @SuppressLint("ClickableViewAccessibility")
+    static Bubble inst; private GradientDrawable handlePill;
+    /** Stil hat sich geändert → Wisch-Griff und offenes Dashboard neu einfärben. */
+    static void restyle() {
+        Bubble b = inst; if (b == null) return;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+            Holo.load(b);
+            if (b.handlePill != null) { b.handlePill.setColor(Holo.c("#907FD4FF")); if (b.handle != null) b.handle.invalidate(); }
+        });
+    }
     private void showHandle() {
         if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         FrameLayout f = new FrameLayout(this);
         View pill = new View(this);
+        Holo.load(this);
         GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Holo.c("#907FD4FF"));
-        pill.setBackground(g);
+        pill.setBackground(g); handlePill = g;
         f.addView(pill, new FrameLayout.LayoutParams(dp(64), dp(5), Gravity.CENTER));
         handle = f;
         WindowManager.LayoutParams hp = new WindowManager.LayoutParams(dp(150), dp(30), type(),
@@ -150,11 +161,12 @@ public class Bubble extends Service {
                 return super.dispatchKeyEvent(ev);
             }
         };
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Holo.c(Build.VERSION.SDK_INT >= 31 ? "#C7040A15" : "#EB040A15"), Holo.c(Build.VERSION.SDK_INT >= 31 ? "#D9040A15" : "#F2040A15")});
+        boolean s31 = Build.VERSION.SDK_INT >= 31;
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Holo.c(s31 ? "#B3040A15" : "#E6040A15"), Holo.c(s31 ? "#C7040A15" : "#EB040A15"), Holo.c(s31 ? "#D9040A15" : "#F2040A15")});
         root.setBackground(bg);
+        Dash.TOP = statusBar(); Dash.BOTTOM = dp(36);
         View content = new Dash(this, this::closeDash).build();
         FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
-        wl.topMargin = statusBar(); wl.bottomMargin = dp(36);
         root.addView(content, wl);
         TextView x = btn("✕", v -> closeDash());
         FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(dp(44), dp(40), Gravity.TOP | Gravity.END);
@@ -338,6 +350,7 @@ public class Bubble extends Service {
 
     @Override
     public void onDestroy() {
+        if (inst == this) inst = null;
         try { if (panel != null && panel.getParent() != null) wm.removeView(panel); } catch (Exception ignored) {}
         try { if (bubble != null) wm.removeView(bubble); } catch (Exception ignored) {}
         try { if (dash != null && dash.getParent() != null) wm.removeView(dash); } catch (Exception ignored) {}
