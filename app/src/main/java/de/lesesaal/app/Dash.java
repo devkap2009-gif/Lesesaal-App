@@ -155,7 +155,7 @@ public class Dash {
     /* ===== Gerüst: Kopf, Tabs, Inhalt, schwebender Knopf ===== */
     private android.widget.FrameLayout body; private final java.util.List<TextView> tabViews = new java.util.ArrayList<>(); private String tab = "start";
     View build() {
-        tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start"); if ("strategie".equals(tab)) tab = "planer";
+        tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start"); if ("strategie".equals(tab)) tab = "planer"; if ("logik".equals(tab)) tab = "notizen";
         android.widget.FrameLayout[] rr = new android.widget.FrameLayout[1];
         android.widget.FrameLayout root = new android.widget.FrameLayout(c) {
             @Override public boolean dispatchTouchEvent(android.view.MotionEvent e) { if (e.getActionMasked() == android.view.MotionEvent.ACTION_DOWN) Holo.ripple(rr[0], e.getX(), e.getY()); return super.dispatchTouchEvent(e); }
@@ -163,14 +163,14 @@ public class Dash {
         rr[0] = root;
         root.addView(new Holo(c, 1f), new android.widget.FrameLayout.LayoutParams(-1, -1));
         LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), dp(10), dp(18), 0);
-        outer.addView(header());
+        View hd = header(); outer.addView(hd); Holo.glitch(hd, 260);
         LinearLayout tabs = new LinearLayout(c);
-        String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"planer", "Planer"}, {"logik", "Logik"}};
+        String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"planer", "Planer"}, {"notizen", "Notizen"}};
         for (String[] t : T) {
             TextView b = tv(t[1], 15, FG, false); b.setTag(t[0]); b.setGravity(Gravity.CENTER); b.setPadding(dp(14), dp(9), dp(14), dp(9));
             LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.rightMargin = dp(8);
             b.setOnClickListener(v -> switchTab((String) v.getTag()));
-            tabViews.add(b); tabs.addView(b, bl);
+            tabViews.add(b); tabs.addView(b, bl); Holo.project(b, 380 + tabViews.size() * 70L);
         }
         HorizontalScrollView ts = new HorizontalScrollView(c); ts.setHorizontalScrollBarEnabled(false); ts.addView(tabs);
         outer.addView(ts, lp(-1, -2, 14));
@@ -197,7 +197,7 @@ public class Dash {
     private void switchTab(String t) {
         tab = t; c.getSharedPreferences(Notif.PREF, 0).edit().putString("dashtab", t).apply();
         for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); b.setTextColor(on ? INK : FG); }
-        View v = "ki".equals(t) ? buildKI() : "planer".equals(t) ? buildPlaner() : "logik".equals(t) ? buildLogik() : buildStart();
+        View v = "ki".equals(t) ? buildKI() : "planer".equals(t) ? buildPlaner() : "notizen".equals(t) ? buildNotes() : buildStart();
         body.removeAllViews(); body.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
         v.setAlpha(0f); v.setTranslationX(dp(18)); v.animate().alpha(1f).translationX(0).setDuration(220).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
         if (v instanceof ScrollView && ((ScrollView) v).getChildCount() > 0 && ((ScrollView) v).getChildAt(0) instanceof android.view.ViewGroup) Holo.projectAll((android.view.ViewGroup) ((ScrollView) v).getChildAt(0));
@@ -323,6 +323,72 @@ public class Dash {
             android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 6998, t, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
             if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
         } catch (Exception ignored) {}
+    }
+
+    /* ===== Notizen: lesen, schnell schreiben, mit KI ausformulieren ===== */
+    private View buildNotes() {
+        SharedPreferences sp = c.getSharedPreferences(Notif.PREF, 0);
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout np = panel("NEUE NOTIZ");
+        EditText ti = field("Titel", false); np.addView(ti, lp(-1, -2, 10));
+        EditText bd = field("Gedanke, Idee, Mitschrift …", true); bd.setMinLines(4); bd.setMaxLines(10); np.addView(bd, lp(-1, -2, 8));
+        LinearLayout r = row(); TextView save = chip("Speichern", true), ai = chip("✦ Ausformulieren", false), scr = chip("📱 Vom Bildschirm", false);
+        r.addView(save, wrapR(8)); r.addView(ai, wrapR(8)); r.addView(scr, wrapR(0));
+        HorizontalScrollView hs = new HorizontalScrollView(c); hs.setHorizontalScrollBarEnabled(false); hs.addView(r); np.addView(hs, lp(-1, -2, 12));
+        col.addView(np);
+        LinearLayout list = panel("DEINE NOTIZEN");
+        col.addView(list, lp(-1, -2, 12));
+        Runnable[] fill = new Runnable[1];
+        fill[0] = () -> {
+            while (list.getChildCount() > 1) list.removeViewAt(1);
+            JSONArray N = null; try { N = new JSONObject(sp.getString("dash", "{}")).optJSONArray("notes"); } catch (Exception ignored) {}
+            JSONArray L = null; try { L = new JSONArray(sp.getString("dnotes", "[]")); } catch (Exception ignored) { L = new JSONArray(); }
+            java.util.List<JSONObject> all = new java.util.ArrayList<>();
+            for (int i = 0; L != null && i < L.length(); i++) all.add(L.optJSONObject(i));
+            for (int i = 0; N != null && i < N.length(); i++) { JSONObject o = N.optJSONObject(i); boolean dup = false; for (JSONObject x : all) if (x.optString("t").equals(o.optString("t")) && x.optString("x").equals(o.optString("x"))) dup = true; if (!dup) all.add(o); }
+            if (all.isEmpty()) { list.addView(tv("Noch keine Notizen. Schreib oben deine erste.", 14, MUTED, false), lp(-1, -2, 8)); return; }
+            int n = 0;
+            for (JSONObject o : all) {
+                if (o == null || n++ >= 25) continue;
+                LinearLayout it = new LinearLayout(c); it.setOrientation(LinearLayout.VERTICAL); it.setPadding(dp(12), dp(10), dp(12), dp(10)); it.setBackground(box(Color.parseColor("#1A7FD4FF"), 0));
+                TextView h = tv(o.optString("t", "Notiz"), 15, FG, true); it.addView(h);
+                TextView x = tv(o.optString("x", "").replaceAll("[#*_`>]", "").trim(), 13, MUTED, false); x.setMaxLines(2); x.setEllipsize(android.text.TextUtils.TruncateAt.END); x.setLineSpacing(0, 1.2f);
+                if (x.getText().length() > 0) it.addView(x, lp(-1, -2, 4));
+                it.setOnClickListener(v -> { boolean open = x.getMaxLines() == 2; x.setMaxLines(open ? 60 : 2); x.setTextColor(open ? FG : MUTED); Holo.glitch(it, 0); });
+                it.setOnLongClickListener(v -> { open("notizen", null); return true; });
+                list.addView(it, lp(-1, -2, 8));
+            }
+            list.addView(tv("Tippen zum Aufklappen · lange drücken öffnet Lumen", 12, MUTED, false), lp(-1, -2, 10));
+        };
+        fill[0].run();
+        save.setOnClickListener(v -> {
+            String t = ti.getText().toString().trim(), b = bd.getText().toString().trim();
+            if (t.isEmpty() && b.isEmpty()) return;
+            if (t.isEmpty()) t = b.length() > 40 ? b.substring(0, 40) + "…" : b;
+            try {
+                Notif.queue(c, "note", null, new JSONObject().put("title", t).put("md", b).toString());
+                JSONArray L; try { L = new JSONArray(sp.getString("dnotes", "[]")); } catch (Exception e) { L = new JSONArray(); }
+                JSONArray nl = new JSONArray(); nl.put(new JSONObject().put("t", t).put("x", b)); for (int i = 0; i < Math.min(L.length(), 9); i++) nl.put(L.get(i));
+                sp.edit().putString("dnotes", nl.toString()).apply();
+            } catch (Exception ignored) {}
+            hideKb(bd); ti.setText(""); bd.setText("");
+            Toast.makeText(c, "✎ Gespeichert – landet in Lumen", Toast.LENGTH_SHORT).show();
+            Holo.flash(body, .25f); fill[0].run(); if (list.getChildCount() > 1) Holo.project(list.getChildAt(1), 0);
+        });
+        ai.setOnClickListener(v -> {
+            String b = bd.getText().toString().trim(); if (b.isEmpty()) { Toast.makeText(c, "Schreib erst ein paar Stichpunkte", Toast.LENGTH_SHORT).show(); return; }
+            if (engine == null || !engine.ready()) { Toast.makeText(c, "Die KI startet noch – gleich nochmal tippen.", Toast.LENGTH_SHORT).show(); return; }
+            String id = "n" + System.currentTimeMillis(); bd.setAlpha(.6f);
+            waiting.put(id, new Answer() { public void partial(String t) { bd.post(() -> bd.setText(clean(t))); } public void done(String t) { bd.post(() -> { bd.setText(clean(t)); bd.setAlpha(1f); Holo.glitch(bd, 0); }); } });
+            engine.ask(id, "Formuliere diese Notiz sauber und klar aus (gleiche Sprache, gut gegliedert, keine Einleitung, nur der Notiztext):\n\n" + b, "ki");
+        });
+        scr.setOnClickListener(v -> {
+            if (!ScreenReader.on()) { Toast.makeText(c, "Erst „Lumen · Bildschirm lesen“ in den Bedienungshilfen einschalten", Toast.LENGTH_LONG).show(); try { c.startActivity(new Intent(android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)); } catch (Exception ignored) {} close.close(); return; }
+            String[] sc = ScreenReader.read(); if (sc == null || sc[1].isEmpty()) { Toast.makeText(c, "Kein Text gefunden.", Toast.LENGTH_SHORT).show(); return; }
+            if (ti.getText().length() == 0) ti.setText("Aus " + sc[0]);
+            bd.setText(sc[1].length() > 3000 ? sc[1].substring(0, 3000) + " …" : sc[1]); Holo.glitch(bd, 0);
+        });
+        return scroll(col);
     }
 
     /* ===== Planer: die nächsten 7 Tage ===== */

@@ -19,7 +19,7 @@ import android.widget.FrameLayout;
 public class Holo extends View {
     static final int ACC = Color.parseColor("#7FD4FF");
     private final Paint ln = new Paint(Paint.ANTI_ALIAS_FLAG), scan = new Paint(), beam = new Paint(), dot = new Paint(Paint.ANTI_ALIAS_FLAG);
-    private final float d; private float t = 0; private ValueAnimator va; private final float strength;
+    private final float d; private float t = 0, spin = 0; private ValueAnimator va, sv; private final float strength;
 
     public Holo(Context c, float strength) {
         super(c); d = c.getResources().getDisplayMetrics().density; this.strength = strength;
@@ -33,8 +33,9 @@ public class Holo extends View {
         super.onAttachedToWindow();
         va = ValueAnimator.ofFloat(0f, 1f); va.setDuration(60000); va.setRepeatCount(ValueAnimator.INFINITE); va.setInterpolator(null);
         va.addUpdateListener(a -> { t = (float) a.getAnimatedValue() * 60f; invalidate(); }); va.start();
+        sv = ValueAnimator.ofFloat(140f, 0f); sv.setDuration(1400); sv.setInterpolator(new android.view.animation.DecelerateInterpolator(2.2f)); sv.addUpdateListener(a -> spin = (float) a.getAnimatedValue()); sv.start();
     }
-    @Override protected void onDetachedFromWindow() { if (va != null) va.cancel(); super.onDetachedFromWindow(); }
+    @Override protected void onDetachedFromWindow() { if (va != null) va.cancel(); if (sv != null) sv.cancel(); super.onDetachedFromWindow(); }
 
     private void ring(Canvas c, float cx, float cy, float R, float rot, int alpha) {
         c.save(); c.translate(cx, cy);
@@ -61,8 +62,9 @@ public class Holo extends View {
     @Override protected void onDraw(Canvas c) {
         int W = getWidth(), H = getHeight(); if (W == 0) return;
         int a = (int) (70 * strength);
-        ring(c, W + 30 * d, -20 * d, 220 * d, t, a);
-        ring(c, -60 * d, H - 160 * d, 140 * d, -t * 1.3f, (int) (a * .8f));
+        int boost = (int) Math.min(255, a + spin * 1.2f);
+        ring(c, W + 30 * d, -20 * d, 220 * d, t + spin, boost);
+        ring(c, -60 * d, H - 160 * d, 140 * d, -t * 1.3f - spin, (int) (boost * .8f));
         /* Lichtrauten steigen auf */
         for (int i = 0; i < 12; i++) {
             float sp = 7 + (i * 7) % 9, ph = ((t / sp) + i * .37f) % 1f, x = W * (((i * 53) % 100) / 100f), y = H * (1.05f - ph * 1.1f), s = (2 + i % 3) * d;
@@ -90,6 +92,23 @@ public class Holo extends View {
     }
 
     static void projectAll(ViewGroup col) { for (int i = 0; i < col.getChildCount(); i++) project(col.getChildAt(i), 60 + i * 70L); }
+
+    /** Hologramm-Störung: kurzes Zucken und Flackern. */
+    static void glitch(View v, long delay) {
+        float d = v.getResources().getDisplayMetrics().density;
+        ObjectAnimator g = ObjectAnimator.ofPropertyValuesHolder(v,
+            PropertyValuesHolder.ofFloat("translationX", 0, 6 * d, -4 * d, 2 * d, 0),
+            PropertyValuesHolder.ofFloat("alpha", 0f, 1f, .3f, 1f, 1f),
+            PropertyValuesHolder.ofFloat("scaleX", 1.08f, .97f, 1.02f, 1f, 1f));
+        g.setDuration(420); g.setStartDelay(delay); v.setAlpha(0f); g.start();
+    }
+
+    /** Kurzer heller Blitz über der ganzen Fläche. */
+    static void flash(FrameLayout root, float from) {
+        View f = new View(root.getContext()); f.setBackgroundColor(Color.parseColor("#DFF6FF")); f.setAlpha(from); f.setElevation(40 * root.getResources().getDisplayMetrics().density);
+        root.addView(f, new FrameLayout.LayoutParams(-1, -1));
+        f.animate().alpha(0f).setDuration(420).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> root.removeView(f)).start();
+    }
 
     /** Leuchtender Scanstrahl fährt einmal über die Fläche. */
     static void scan(FrameLayout root) {

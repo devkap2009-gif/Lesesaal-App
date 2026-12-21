@@ -216,17 +216,23 @@ public class Bubble extends Service {
     private void openDash() {
         if (dash != null && dash.getParent() != null) return;
         buildDash();
-        int h = getResources().getDisplayMetrics().heightPixels;
-        dash.setTranslationY(-h);
+        /* Hologramm-Projektion: Lichtlinie → klappt auf → Blitz */
+        dash.setPivotY(0); dash.setPivotX(getResources().getDisplayMetrics().widthPixels / 2f);
+        dash.setScaleY(.006f); dash.setScaleX(.15f); dash.setAlpha(0f);
         wm.addView(dash, dashParams());
-        dash.animate().translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        dash.animate().scaleX(1f).alpha(1f).setDuration(150).setInterpolator(new android.view.animation.DecelerateInterpolator()).withEndAction(() -> {
+            dash.animate().scaleY(1f).setDuration(340).setInterpolator(new android.view.animation.OvershootInterpolator(.6f)).start();
+            if (dash instanceof FrameLayout) Holo.flash((FrameLayout) dash, .55f);
+        }).start();
         if (handle != null) handle.setVisibility(View.GONE);
     }
 
     private void closeDash() {
         if (dash == null || dash.getParent() == null) return;
-        int h = getResources().getDisplayMetrics().heightPixels;
-        dash.animate().translationY(-h).setDuration(200).withEndAction(() -> { try { wm.removeView(dash); } catch (Exception ignored) {} dash.setTranslationY(0); if (handle != null) handle.setVisibility(View.VISIBLE); }).start();
+        if (dash instanceof FrameLayout) Holo.flash((FrameLayout) dash, .35f);
+        dash.setPivotY(0);
+        dash.animate().scaleY(.006f).setDuration(180).setInterpolator(new android.view.animation.AccelerateInterpolator(1.5f)).withEndAction(() ->
+            dash.animate().scaleX(0f).alpha(0f).setDuration(110).withEndAction(() -> { try { wm.removeView(dash); } catch (Exception ignored) {} dash.setScaleX(1f); dash.setScaleY(1f); dash.setAlpha(1f); if (handle != null) handle.setVisibility(View.VISIBLE); }).start()).start();
     }
 
     @SuppressLint("SetJavaScriptEnabled")
