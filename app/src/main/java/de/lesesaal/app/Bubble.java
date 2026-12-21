@@ -79,7 +79,7 @@ public class Bubble extends Service {
         GradientDrawable bg = new GradientDrawable();
         bg.setShape(GradientDrawable.OVAL);
         bg.setColor(Color.parseColor("#0B0B10"));
-        bg.setStroke(dp(2), Color.parseColor("#A07FF5"));
+        bg.setStroke(dp(2), Color.parseColor("#7FD4FF"));
         f.setBackground(bg);
         f.setElevation(dp(8));
         ImageView ic = new ImageView(this);
@@ -119,7 +119,7 @@ public class Bubble extends Service {
         if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
         FrameLayout f = new FrameLayout(this);
         View pill = new View(this);
-        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#70C1B1F8"));
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#907FD4FF"));
         pill.setBackground(g);
         f.addView(pill, new FrameLayout.LayoutParams(dp(64), dp(5), Gravity.CENTER));
         handle = f;
@@ -146,7 +146,7 @@ public class Bubble extends Service {
                 return super.dispatchKeyEvent(ev);
             }
         };
-        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor("#F2050509"), Color.parseColor("#E60B0816")});
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor("#F506101F"), Color.parseColor("#F0040A15")});
         root.setBackground(bg);
         View content = new Dash(this, this::closeDash).build();
         FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
@@ -158,7 +158,7 @@ public class Bubble extends Service {
         root.addView(x, xl);
         FrameLayout grip = new FrameLayout(this);
         View pill = new View(this);
-        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#90C1B1F8"));
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#B07FD4FF"));
         pill.setBackground(g);
         grip.addView(pill, new FrameLayout.LayoutParams(dp(80), dp(5), Gravity.CENTER));
         grip.setOnTouchListener(new View.OnTouchListener() {
@@ -205,7 +205,7 @@ public class Bubble extends Service {
         GradientDrawable bg = new GradientDrawable();
         bg.setColor(Color.parseColor("#000000"));
         bg.setCornerRadius(dp(20));
-        bg.setStroke(dp(1), Color.parseColor("#3A2E66"));
+        bg.setStroke(dp(1), Color.parseColor("#4D78A8"));
         box.setBackground(bg);
         box.setClipToOutline(true);
         box.setElevation(dp(12));
@@ -214,7 +214,7 @@ public class Bubble extends Service {
         bar.setPadding(dp(14), dp(6), dp(6), dp(6));
         TextView t = new TextView(this);
         t.setText("Lumen");
-        t.setTextColor(Color.parseColor("#C1B1F8"));
+        t.setTextColor(Color.parseColor("#7FD4FF"));
         t.setTextSize(15);
         bar.addView(t, new LinearLayout.LayoutParams(0, -2, 1));
         bar.addView(btn("⤢", v -> { startActivity(new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK).putExtra("route", "tutor")); togglePanel(); }));

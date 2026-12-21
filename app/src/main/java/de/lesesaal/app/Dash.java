@@ -28,7 +28,8 @@ import java.util.Locale;
 
 /** Eigenes, natives Schnell-Dashboard (ohne WebView): Uhr, Heute, nächste Klausur, Schnell-Erinnerung, KI-Frage, Kacheln. */
 public class Dash {
-    static final int ACC = Color.parseColor("#A07FF5"), ACC2 = Color.parseColor("#C1B1F8"), FG = Color.parseColor("#EDEDED"), MUTED = Color.parseColor("#8E8A9E");
+    static final int ACC = Color.parseColor("#7FD4FF"), ACC2 = Color.parseColor("#7FD4FF"), FG = Color.parseColor("#F2F7FF"), MUTED = Color.parseColor("#8FA6C4"),
+            PANEL = Color.parseColor("#0C1A30"), FIELD = Color.parseColor("#0A1628"), EDGE = Color.parseColor("#4D78A8"), INK = Color.parseColor("#06101F");
     interface Close { void close(); }
 
     /* Lumen schickt die Daten (7 Tage) – hier gespeichert, damit das Dashboard sofort und ohne Internet da ist */
@@ -37,6 +38,20 @@ public class Dash {
     private final Context c; private final Close close; private final float dpv;
     Dash(Context c, Close close) { this.c = c; this.close = close; this.dpv = c.getResources().getDisplayMetrics().density; }
     private int dp(float v) { return (int) (v * dpv); }
+
+    /* Panel mit abgeschrägter Ecke oben links und unten rechts (wie die Vorlage) */
+    static class Cut extends android.graphics.drawable.Drawable {
+        final android.graphics.Paint f = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), st = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); final float k;
+        Cut(int fill, int stroke, float k, float sw) { f.setColor(fill); st.setColor(stroke); st.setStyle(android.graphics.Paint.Style.STROKE); st.setStrokeWidth(sw); this.k = k; }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds(); float h = st.getStrokeWidth() / 2, l = b.left + h, t = b.top + h, r = b.right - h, bo = b.bottom - h;
+            android.graphics.Path p = new android.graphics.Path(); p.moveTo(l + k, t); p.lineTo(r, t); p.lineTo(r, bo - k); p.lineTo(r - k, bo); p.lineTo(l, bo); p.lineTo(l, t + k); p.close();
+            c.drawPath(p, f); if (st.getColor() != 0) c.drawPath(p, st);
+        }
+        @Override public void setAlpha(int a) {} @Override public void setColorFilter(android.graphics.ColorFilter cf) {} @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
+    }
+    private Cut cut(int fill, int stroke, float k) { return new Cut(fill, stroke, dp(k), dp(1)); }
+    private android.graphics.drawable.Drawable box(int fill, int stroke) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
 
     private GradientDrawable card(int fill, int stroke, float r) { GradientDrawable g = new GradientDrawable(); g.setColor(fill); g.setCornerRadius(dp(r)); if (stroke != 0) g.setStroke(dp(1), stroke); return g; }
     private TextView tv(String s, float sp, int col, boolean bold) { TextView t = new TextView(c); t.setText(s); t.setTextSize(sp); t.setTextColor(col); if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL)); return t; }
@@ -71,30 +86,34 @@ public class Dash {
         col.setPadding(dp(18), dp(14), dp(18), dp(28));
         sv.addView(col);
 
-        /* Uhr & Datum (aktualisieren sich selbst) */
+        /* Kopf: Uhr links, Tag/Datum daneben, Akku rechts */
+        LinearLayout head = new LinearLayout(c); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(0, dp(6), dp(44), 0);
         TextClock clock = new TextClock(c);
         clock.setFormat24Hour("HH:mm"); clock.setFormat12Hour("HH:mm");
-        clock.setTextSize(68); clock.setTextColor(FG); clock.setTypeface(Typeface.create("sans-serif-thin", Typeface.NORMAL));
-        clock.setGravity(Gravity.CENTER); clock.setShadowLayer(dp(14), 0, 0, Color.parseColor("#66A07FF5"));
-        col.addView(clock, lp(-1, -2, 4));
-        TextClock date = new TextClock(c);
-        date.setFormat24Hour("EEEE, d. MMMM"); date.setFormat12Hour("EEEE, d. MMMM");
-        date.setTextSize(15); date.setTextColor(MUTED); date.setGravity(Gravity.CENTER);
-        col.addView(date, lp(-1, -2, 0));
+        clock.setTextSize(52); clock.setTextColor(FG); clock.setTypeface(Typeface.create("sans-serif", Typeface.NORMAL));
+        clock.setShadowLayer(dp(12), 0, 0, Color.parseColor("#997FD4FF"));
+        head.addView(clock);
+        LinearLayout dd = new LinearLayout(c); dd.setOrientation(LinearLayout.VERTICAL); dd.setPadding(dp(14), 0, 0, 0);
+        TextClock day = new TextClock(c); day.setFormat24Hour("EEEE"); day.setFormat12Hour("EEEE"); day.setTextSize(17); day.setTextColor(MUTED);
+        TextClock dat = new TextClock(c); dat.setFormat24Hour("d. MMM"); dat.setFormat12Hour("d. MMM"); dat.setTextSize(17); dat.setTextColor(MUTED);
+        dd.addView(day); dd.addView(dat);
+        head.addView(dd, new LinearLayout.LayoutParams(0, -2, 1));
+        try { android.os.BatteryManager bm = (android.os.BatteryManager) c.getSystemService(Context.BATTERY_SERVICE); int pct = bm.getIntProperty(android.os.BatteryManager.BATTERY_PROPERTY_CAPACITY); if (pct > 0) head.addView(tv(pct + " %", 17, ACC, false)); } catch (Exception ignored) {}
+        col.addView(head, lp(-1, -2, 0));
         int h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY);
         String gr = h < 5 ? "Gute Nacht" : h < 11 ? "Guten Morgen" : h < 17 ? "Hallo" : h < 22 ? "Guten Abend" : "Gute Nacht";
         String nm = D.optString("name", "");
-        TextView greet = tv(gr + (nm.isEmpty() ? "" : ", " + nm), 15, ACC2, true); greet.setGravity(Gravity.CENTER);
-        col.addView(greet, lp(-1, -2, 6));
+        TextView greet = tv(gr + (nm.isEmpty() ? "" : ", " + nm), 15, ACC, false);
+        col.addView(greet, lp(-1, -2, 2));
 
         /* KI-Frage */
         LinearLayout ask = new LinearLayout(c); ask.setGravity(Gravity.CENTER_VERTICAL);
         EditText q = new EditText(c);
         q.setHint("Frag deinen AI Assistenten …"); q.setHintTextColor(MUTED); q.setTextColor(FG); q.setTextSize(15); q.setSingleLine(true);
-        q.setImeOptions(EditorInfo.IME_ACTION_SEND); q.setBackground(card(Color.parseColor("#1AFFFFFF"), Color.parseColor("#26FFFFFF"), 16));
+        q.setImeOptions(EditorInfo.IME_ACTION_SEND); q.setBackground(box(FIELD, EDGE));
         q.setPadding(dp(14), dp(11), dp(14), dp(11));
         ask.addView(q, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView go = tv("↑", 20, Color.BLACK, true); go.setGravity(Gravity.CENTER); go.setBackground(card(ACC, 0, 16));
+        TextView go = tv("↑", 20, INK, true); go.setGravity(Gravity.CENTER); go.setBackground(cut(ACC, 0, 10));
         LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(dp(48), dp(46)); gl.leftMargin = dp(8);
         ask.addView(go, gl);
         Runnable send = () -> { String s = q.getText().toString().trim(); if (s.isEmpty()) return; hideKb(q); open("tutor", s); };
@@ -106,9 +125,9 @@ public class Dash {
         JSONObject ex = D.optJSONObject("exam");
         if (ex != null) {
             LinearLayout ec = new LinearLayout(c); ec.setGravity(Gravity.CENTER_VERTICAL); ec.setPadding(dp(14), dp(12), dp(14), dp(12));
-            ec.setBackground(card(Color.parseColor("#24F19BAE"), Color.parseColor("#66F19BAE"), 16));
+            ec.setBackground(cut(PANEL, Color.parseColor("#B3F0607A"), 12));
             ec.addView(tv("📝  " + ex.optString("title"), 15, FG, true), new LinearLayout.LayoutParams(0, -2, 1));
-            ec.addView(tv(ex.optString("when"), 13, ACC2, false));
+            ec.addView(tv(ex.optString("when"), 13, Color.parseColor("#F0607A"), false));
             col.addView(ec, lp(-1, -2, 12));
         }
 
@@ -119,8 +138,8 @@ public class Dash {
 
         /* Schnell-Erinnerung (funktioniert offline, sofort als echte Mitteilung) */
         LinearLayout rc = new LinearLayout(c); rc.setOrientation(LinearLayout.VERTICAL); rc.setPadding(dp(14), dp(12), dp(14), dp(12));
-        rc.setBackground(card(Color.parseColor("#12FFFFFF"), Color.parseColor("#18FFFFFF"), 18));
-        rc.addView(tv("SCHNELL-ERINNERUNG", 11, MUTED, true));
+        rc.setBackground(cut(PANEL, EDGE, 14));
+        TextView rh = tv("SCHNELL-ERINNERUNG", 13, ACC, false); rh.setLetterSpacing(0.16f); rc.addView(rh);
         EditText rt = new EditText(c);
         rt.setHint("Erinnere mich an …"); rt.setHintTextColor(MUTED); rt.setTextColor(FG); rt.setTextSize(15); rt.setSingleLine(true);
         rt.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES); rt.setBackground(null); rt.setPadding(0, dp(8), 0, dp(6));
@@ -130,7 +149,7 @@ public class Dash {
         String[][] opts = {{"15 Min.", "m15"}, {"1 Std.", "m60"}, {"Heute 18:00", "t18"}, {"Heute 21:00", "t21"}, {"Morgen 7:00", "n07"}, {"Morgen 15:00", "n15"}};
         for (String[] o : opts) {
             TextView ch = tv(o[0], 13, ACC2, true); ch.setPadding(dp(12), dp(7), dp(12), dp(7));
-            ch.setBackground(card(Color.parseColor("#22A07FF5"), Color.parseColor("#55A07FF5"), 14));
+            ch.setBackground(box(FIELD, EDGE)); ch.setTextColor(FG);
             LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(-2, -2); cl.rightMargin = dp(8);
             ch.setOnClickListener(v -> {
                 String s = rt.getText().toString().trim(); if (s.isEmpty()) { Toast.makeText(c, "Erst eintippen, woran du erinnert werden willst", Toast.LENGTH_SHORT).show(); return; }
@@ -159,7 +178,7 @@ public class Dash {
         int w = (c.getResources().getDisplayMetrics().widthPixels - dp(36) - dp(20)) / 3;
         for (String[] t : tiles) {
             LinearLayout tl = new LinearLayout(c); tl.setOrientation(LinearLayout.VERTICAL); tl.setGravity(Gravity.CENTER); tl.setPadding(0, dp(14), 0, dp(12));
-            tl.setBackground(card(Color.parseColor("#12FFFFFF"), Color.parseColor("#18FFFFFF"), 16));
+            tl.setBackground(box(FIELD, EDGE));
             tl.addView(tv(t[0], 22, ACC, false));
             TextView lab = tv(t[1], 12, FG, false); lab.setPadding(0, dp(4), 0, 0); tl.addView(lab);
             tl.setOnClickListener(v -> open("dash".equals(t[2]) ? "tutor" : t[2], null));
@@ -172,8 +191,8 @@ public class Dash {
 
     private LinearLayout section(String title, JSONArray items, String day, String now, boolean always) {
         LinearLayout box = new LinearLayout(c); box.setOrientation(LinearLayout.VERTICAL); box.setPadding(dp(14), dp(12), dp(14), dp(8));
-        box.setBackground(card(Color.parseColor("#12FFFFFF"), Color.parseColor("#18FFFFFF"), 18));
-        box.addView(tv(title, 11, MUTED, true));
+        box.setBackground(cut(PANEL, EDGE, 14));
+        TextView hd = tv(title, 13, ACC, false); hd.setLetterSpacing(0.16f); box.addView(hd);
         java.util.Set<String> done = c.getSharedPreferences(Notif.PREF, 0).getStringSet("dashdone", new java.util.HashSet<>());
         int n = 0;
         if (items != null) for (int i = 0; i < items.length(); i++) {
@@ -191,7 +210,7 @@ public class Dash {
             if (now != null && !t.isEmpty() && (e.isEmpty() ? t : e).compareTo(now) < 0) row.setAlpha(0.4f);
             if ("rem".equals(it.optString("k")) && !rid.isEmpty()) {
                 TextView ok = tv("✓", 16, FG, false); ok.setGravity(Gravity.CENTER);
-                GradientDrawable od = new GradientDrawable(); od.setShape(GradientDrawable.OVAL); od.setStroke(dp(1), Color.parseColor("#55FFFFFF")); ok.setBackground(od);
+                ok.setBackground(box(FIELD, EDGE));
                 ok.setOnClickListener(v -> {
                     Notif.queue(c, "done", rid, null);
                     java.util.Set<String> s2 = new java.util.HashSet<>(c.getSharedPreferences(Notif.PREF, 0).getStringSet("dashdone", new java.util.HashSet<>())); s2.add(rid);
