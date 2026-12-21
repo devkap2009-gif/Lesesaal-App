@@ -2,8 +2,8 @@
 <resources>
     <style name="LumenTheme" parent="@android:style/Theme.Material.NoActionBar">
         <item name="android:windowBackground">@drawable/splash</item>
-        <item name="android:statusBarColor">#000000</item>
-        <item name="android:navigationBarColor">#000000</item>
-        <item name="android:colorAccent">#A07FF5</item>
+        <item name="android:statusBarColor">#040A15</item>
+        <item name="android:navigationBarColor">#040A15</item>
+        <item name="android:colorAccent">#7FD4FF</item>
     </style>
 </resources>

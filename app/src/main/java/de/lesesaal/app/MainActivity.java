@@ -102,7 +102,7 @@ public class MainActivity extends Activity {
         LinearLayout sp = new LinearLayout(this);
         sp.setOrientation(LinearLayout.VERTICAL);
         sp.setGravity(Gravity.CENTER);
-        sp.setBackgroundColor(Color.parseColor("#000000"));
+        sp.setBackgroundColor(Color.parseColor("#040A15"));
         sp.setClickable(true);
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.mipmap.ic_launcher);
@@ -115,7 +115,7 @@ public class MainActivity extends Activity {
         title.setPadding(0, (int) (14 * dp), 0, (int) (22 * dp));
         sp.addView(title, new LinearLayout.LayoutParams(-2, -2));
         ProgressBar pb = new ProgressBar(this);
-        if (Build.VERSION.SDK_INT >= 21) pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#A07FF5")));
+        if (Build.VERSION.SDK_INT >= 21) pb.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#7FD4FF")));
         sp.addView(pb, new LinearLayout.LayoutParams((int) (28 * dp), (int) (28 * dp)));
         splash = sp;
         root.addView(sp, new FrameLayout.LayoutParams(-1, -1));
