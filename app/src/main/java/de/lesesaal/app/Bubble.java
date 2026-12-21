@@ -136,10 +136,9 @@ public class Bubble extends Service {
             }
         });
         wm.addView(handle, hp);
-        buildDash();
     }
 
-    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
+    @SuppressLint("ClickableViewAccessibility")
     private void buildDash() {
         FrameLayout root = new FrameLayout(this) {
             @Override public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
@@ -147,33 +146,16 @@ public class Bubble extends Service {
                 return super.dispatchKeyEvent(ev);
             }
         };
-        root.setBackgroundColor(Color.TRANSPARENT);
-        dweb = new WebView(this);
-        dweb.setBackgroundColor(Color.TRANSPARENT);
-        WebSettings s = dweb.getSettings();
-        s.setJavaScriptEnabled(true);
-        s.setDomStorageEnabled(true);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(dweb, true);
-        dweb.addJavascriptInterface(new MiniBridge(true), "LesesaalAndroid");
-        dweb.setWebChromeClient(new WebChromeClient());
-        dweb.setWebViewClient(new WebViewClient() {
-            @Override public void onPageFinished(WebView v, String url) {
-                if (url != null && url.contains("claude.ai")) { v.evaluateJavascript("window.__lumenBg='transparent'", null); v.evaluateJavascript(MainActivity.FULLSCREEN_JS, null); }
-            }
-        });
-        dweb.loadUrl(getString(R.string.start_url));
+        GradientDrawable bg = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[]{Color.parseColor("#F2050509"), Color.parseColor("#E60B0816")});
+        root.setBackground(bg);
+        View content = new Dash(this, this::closeDash).build();
         FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
         wl.topMargin = statusBar(); wl.bottomMargin = dp(36);
-        root.addView(dweb, wl);
-        /* oben: Home & Schließen */
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.END);
-        top.addView(btn("⌂", v -> dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null)));
-        top.addView(btn("✕", v -> closeDash()));
-        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, dp(36), Gravity.TOP | Gravity.END);
-        tl.topMargin = statusBar() + dp(4); tl.rightMargin = dp(6);
-        root.addView(top, tl);
-        /* unten: Griff zum Hochwischen */
+        root.addView(content, wl);
+        TextView x = btn("✕", v -> closeDash());
+        FrameLayout.LayoutParams xl = new FrameLayout.LayoutParams(dp(44), dp(40), Gravity.TOP | Gravity.END);
+        xl.topMargin = statusBar() + dp(6); xl.rightMargin = dp(6);
+        root.addView(x, xl);
         FrameLayout grip = new FrameLayout(this);
         View pill = new View(this);
         GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#90C1B1F8"));
@@ -201,13 +183,12 @@ public class Bubble extends Service {
     }
 
     private void openDash() {
-        if (dash == null) buildDash();
-        if (dash.getParent() != null) return;
+        if (dash != null && dash.getParent() != null) return;
+        buildDash();
         int h = getResources().getDisplayMetrics().heightPixels;
         dash.setTranslationY(-h);
         wm.addView(dash, dashParams());
         dash.animate().translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
-        if (dready) dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null);
         if (handle != null) handle.setVisibility(View.GONE);
     }
 

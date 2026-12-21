@@ -457,6 +457,9 @@ public class MainActivity extends Activity {
         }
 
         @JavascriptInterface
+        public void syncDash(String json) { Dash.save(getApplicationContext(), json); }
+
+        @JavascriptInterface
         public void startDash() {
             runOnUiThread(() -> {
                 if (!Bubble.allowed(MainActivity.this)) {
