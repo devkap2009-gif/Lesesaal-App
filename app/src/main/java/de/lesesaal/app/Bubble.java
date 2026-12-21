@@ -38,6 +38,9 @@ public class Bubble extends Service {
     private WindowManager.LayoutParams bp, pp;
     private WebView web;
     private boolean ready = false;
+    private View handle, dash;
+    private WebView dweb;
+    private boolean dready = false;
 
     static boolean allowed(Context c) { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c); }
 
@@ -50,7 +53,9 @@ public class Bubble extends Service {
     public int onStartCommand(Intent intent, int flags, int startId) {
         if (intent != null && "stop".equals(intent.getAction())) { stopSelf(); return START_NOT_STICKY; }
         foreground();
-        if (bubble == null && allowed(this)) showBubble();
+        if (!allowed(this)) return START_STICKY;
+        if (intent != null && "dash".equals(intent.getAction())) { if (handle == null) showHandle(); }
+        else if (bubble == null) showBubble();
         return START_STICKY;
     }
 
@@ -60,9 +65,9 @@ public class Bubble extends Service {
             nm.createNotificationChannel(new NotificationChannel(CH, "Lumen-Blase", NotificationManager.IMPORTANCE_MIN));
         PendingIntent stop = PendingIntent.getService(this, 1, new Intent(this, Bubble.class).setAction("stop"), PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
-        Notification n = b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Lumen-Blase aktiv")
-                .setContentText("Tippe auf die Blase, um mit deinem AI Assistenten zu schreiben.")
-                .addAction(new Notification.Action.Builder(null, "Blase beenden", stop).build()).setOngoing(true).build();
+        Notification n = b.setSmallIcon(android.R.drawable.ic_dialog_info).setContentTitle("Lumen läuft über anderen Apps")
+                .setContentText("Blase antippen oder oben am Strich nach unten wischen.")
+                .addAction(new Notification.Action.Builder(null, "Beenden", stop).build()).setOngoing(true).build();
         if (Build.VERSION.SDK_INT >= 34) startForeground(42, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         else startForeground(42, n);
     }
@@ -106,6 +111,112 @@ public class Bubble extends Service {
         wm.addView(bubble, bp);
     }
 
+    private int statusBar() { int id = getResources().getIdentifier("status_bar_height", "dimen", "android"); return id > 0 ? getResources().getDimensionPixelSize(id) : dp(24); }
+
+    /* Kleiner Strich oben: nach unten wischen öffnet das Dashboard */
+    @SuppressLint("ClickableViewAccessibility")
+    private void showHandle() {
+        if (wm == null) wm = (WindowManager) getSystemService(WINDOW_SERVICE);
+        FrameLayout f = new FrameLayout(this);
+        View pill = new View(this);
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#70C1B1F8"));
+        pill.setBackground(g);
+        f.addView(pill, new FrameLayout.LayoutParams(dp(64), dp(5), Gravity.CENTER));
+        handle = f;
+        WindowManager.LayoutParams hp = new WindowManager.LayoutParams(dp(150), dp(30), type(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN, PixelFormat.TRANSLUCENT);
+        hp.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        hp.y = statusBar() + dp(2);
+        f.setOnTouchListener(new View.OnTouchListener() {
+            float ty;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { ty = e.getRawY(); return true; }
+                if (e.getAction() == MotionEvent.ACTION_UP) { float dy = e.getRawY() - ty; if (dy > dp(30) || Math.abs(dy) < dp(8)) openDash(); return true; }
+                return true;
+            }
+        });
+        wm.addView(handle, hp);
+        buildDash();
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "ClickableViewAccessibility"})
+    private void buildDash() {
+        FrameLayout root = new FrameLayout(this) {
+            @Override public boolean dispatchKeyEvent(android.view.KeyEvent ev) {
+                if (ev.getKeyCode() == android.view.KeyEvent.KEYCODE_BACK && ev.getAction() == android.view.KeyEvent.ACTION_UP) { closeDash(); return true; }
+                return super.dispatchKeyEvent(ev);
+            }
+        };
+        root.setBackgroundColor(Color.TRANSPARENT);
+        dweb = new WebView(this);
+        dweb.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings s = dweb.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(dweb, true);
+        dweb.addJavascriptInterface(new MiniBridge(true), "LesesaalAndroid");
+        dweb.setWebChromeClient(new WebChromeClient());
+        dweb.setWebViewClient(new WebViewClient() {
+            @Override public void onPageFinished(WebView v, String url) {
+                if (url != null && url.contains("claude.ai")) { v.evaluateJavascript("window.__lumenBg='transparent'", null); v.evaluateJavascript(MainActivity.FULLSCREEN_JS, null); }
+            }
+        });
+        dweb.loadUrl(getString(R.string.start_url));
+        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-1, -1);
+        wl.topMargin = statusBar(); wl.bottomMargin = dp(36);
+        root.addView(dweb, wl);
+        /* oben: Home & Schließen */
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.END);
+        top.addView(btn("⌂", v -> dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null)));
+        top.addView(btn("✕", v -> closeDash()));
+        FrameLayout.LayoutParams tl = new FrameLayout.LayoutParams(-2, dp(36), Gravity.TOP | Gravity.END);
+        tl.topMargin = statusBar() + dp(4); tl.rightMargin = dp(6);
+        root.addView(top, tl);
+        /* unten: Griff zum Hochwischen */
+        FrameLayout grip = new FrameLayout(this);
+        View pill = new View(this);
+        GradientDrawable g = new GradientDrawable(); g.setCornerRadius(dp(3)); g.setColor(Color.parseColor("#90C1B1F8"));
+        pill.setBackground(g);
+        grip.addView(pill, new FrameLayout.LayoutParams(dp(80), dp(5), Gravity.CENTER));
+        grip.setOnTouchListener(new View.OnTouchListener() {
+            float ty;
+            @Override public boolean onTouch(View v, MotionEvent e) {
+                if (e.getAction() == MotionEvent.ACTION_DOWN) { ty = e.getRawY(); return true; }
+                if (e.getAction() == MotionEvent.ACTION_MOVE) { float dy = Math.min(0, e.getRawY() - ty); dash.setTranslationY(dy); return true; }
+                if (e.getAction() == MotionEvent.ACTION_UP) { if (ty - e.getRawY() > dp(40) || Math.abs(e.getRawY() - ty) < dp(8)) closeDash(); else dash.animate().translationY(0).setDuration(150).start(); return true; }
+                return true;
+            }
+        });
+        root.addView(grip, new FrameLayout.LayoutParams(-1, dp(36), Gravity.BOTTOM));
+        dash = root;
+    }
+
+    private WindowManager.LayoutParams dashParams() {
+        WindowManager.LayoutParams p = new WindowManager.LayoutParams(-1, -1, type(),
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN | WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED, PixelFormat.TRANSLUCENT);
+        p.gravity = Gravity.TOP;
+        p.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
+        return p;
+    }
+
+    private void openDash() {
+        if (dash == null) buildDash();
+        if (dash.getParent() != null) return;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        dash.setTranslationY(-h);
+        wm.addView(dash, dashParams());
+        dash.animate().translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+        if (dready) dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null);
+        if (handle != null) handle.setVisibility(View.GONE);
+    }
+
+    private void closeDash() {
+        if (dash == null || dash.getParent() == null) return;
+        int h = getResources().getDisplayMetrics().heightPixels;
+        dash.animate().translationY(-h).setDuration(200).withEndAction(() -> { try { wm.removeView(dash); } catch (Exception ignored) {} dash.setTranslationY(0); if (handle != null) handle.setVisibility(View.VISIBLE); }).start();
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void buildPanel() {
         LinearLayout box = new LinearLayout(this);
@@ -137,7 +248,7 @@ public class Bubble extends Service {
         s.setMediaPlaybackRequiresUserGesture(false);
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true);
-        web.addJavascriptInterface(new MiniBridge(), "LesesaalAndroid");
+        web.addJavascriptInterface(new MiniBridge(false), "LesesaalAndroid");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String url) {
@@ -174,13 +285,20 @@ public class Bubble extends Service {
 
     /** Teil der Brücke für das Mini-Fenster: Lumen meldet sich fertig → Chat öffnen, kompaktes Layout */
     private class MiniBridge {
+        final boolean d;
+        MiniBridge(boolean d) { this.d = d; }
         @JavascriptInterface public void appReady() {
+            if (d) {
+                if (dready) return; dready = true;
+                dweb.post(() -> dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null));
+                return;
+            }
             if (ready) return; ready = true;
             web.post(() -> web.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow){f.contentWindow.postMessage({lumenMini:1},'*');f.contentWindow.postMessage({lumenRoute:'tutor'},'*')}})()", null));
         }
         @JavascriptInterface public void setCanBack(boolean b) {}
-        @JavascriptInterface public void haptic() { web.post(() -> web.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)); }
-        @JavascriptInterface public void exitApp() { web.post(Bubble.this::togglePanel); }
+        @JavascriptInterface public void haptic() { WebView w = d ? dweb : web; if (w != null) w.post(() -> w.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)); }
+        @JavascriptInterface public void exitApp() { if (d) dweb.post(Bubble.this::closeDash); else web.post(Bubble.this::togglePanel); }
         @JavascriptInterface public void scheduleNotifications(String json) { Notif.save(getApplicationContext(), json == null ? "[]" : json); }
         @JavascriptInterface public void notifyNow(String title, String text, String kind) { }
         @JavascriptInterface public String takeActions() { return "[]"; }
@@ -191,7 +309,10 @@ public class Bubble extends Service {
     public void onDestroy() {
         try { if (panel != null && panel.getParent() != null) wm.removeView(panel); } catch (Exception ignored) {}
         try { if (bubble != null) wm.removeView(bubble); } catch (Exception ignored) {}
+        try { if (dash != null && dash.getParent() != null) wm.removeView(dash); } catch (Exception ignored) {}
+        try { if (handle != null) wm.removeView(handle); } catch (Exception ignored) {}
         if (web != null) web.destroy();
+        if (dweb != null) dweb.destroy();
         super.onDestroy();
     }
 }
