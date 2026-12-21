@@ -39,7 +39,8 @@ public class Bubble extends Service {
     private WebView web;
     private boolean ready = false;
     private View handle, dash;
-    private WebView dweb;
+    private WebView dweb, eng;
+    private boolean engReady = false;
     private boolean dready = false;
 
     static boolean allowed(Context c) { return Build.VERSION.SDK_INT < 23 || Settings.canDrawOverlays(c); }
@@ -55,6 +56,7 @@ public class Bubble extends Service {
         foreground();
         if (!allowed(this)) return START_STICKY;
         if (intent != null && "dash".equals(intent.getAction())) { if (handle == null) showHandle(); }
+        else if (intent != null && "bubble".equals(intent.getAction())) { if (bubble == null) showBubble(); if (panel == null || panel.getParent() == null) togglePanel(); }
         else if (bubble == null) showBubble();
         return START_STICKY;
     }
@@ -136,6 +138,7 @@ public class Bubble extends Service {
             }
         });
         wm.addView(handle, hp);
+        startEngine();
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -172,6 +175,30 @@ public class Bubble extends Service {
         });
         root.addView(grip, new FrameLayout.LayoutParams(-1, dp(36), Gravity.BOTTOM));
         dash = root;
+    }
+
+    /* unsichtbare Lumen-Instanz: beantwortet Fragen direkt im Dashboard (über deinen Claude-Login) */
+    @SuppressLint("SetJavaScriptEnabled")
+    private void startEngine() {
+        if (eng != null) return;
+        eng = new WebView(this);
+        WebSettings s = eng.getSettings(); s.setJavaScriptEnabled(true); s.setDomStorageEnabled(true);
+        CookieManager.getInstance().setAcceptThirdPartyCookies(eng, true);
+        eng.addJavascriptInterface(new MiniBridge(true, true), "LesesaalAndroid");
+        eng.setWebChromeClient(new WebChromeClient());
+        eng.setWebViewClient(new WebViewClient());
+        eng.loadUrl(getString(R.string.start_url));
+        WindowManager.LayoutParams ep = new WindowManager.LayoutParams(1, 1, type(),
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE, PixelFormat.TRANSLUCENT);
+        ep.gravity = Gravity.TOP | Gravity.START; ep.alpha = 0f;
+        try { wm.addView(eng, ep); } catch (Exception ignored) {}
+        Dash.engine = new Dash.Engine() {
+            public boolean ready() { return engReady; }
+            public void ask(String id, String q, String mode) {
+                String msg = "{lumenAsk:{id:" + org.json.JSONObject.quote(id) + ",q:" + org.json.JSONObject.quote(q) + ",mode:" + org.json.JSONObject.quote(mode) + "}}";
+                eng.post(() -> eng.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage(" + msg + ",'*')})()", null));
+            }
+        };
     }
 
     private WindowManager.LayoutParams dashParams() {
@@ -269,9 +296,15 @@ public class Bubble extends Service {
 
     /** Teil der Brücke für das Mini-Fenster: Lumen meldet sich fertig → Chat öffnen, kompaktes Layout */
     private class MiniBridge {
-        final boolean d;
-        MiniBridge(boolean d) { this.d = d; }
+        final boolean d, e;
+        MiniBridge(boolean d) { this(d, false); }
+        MiniBridge(boolean d, boolean e) { this.d = d; this.e = e; }
+        @JavascriptInterface public boolean isEngine() { return e; }
+        @JavascriptInterface public void dashPartial(String id, String t) { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Dash.onPartial(id, t)); }
+        @JavascriptInterface public void dashDone(String id, String t) { new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Dash.onDone(id, t)); }
+        @JavascriptInterface public void syncDash(String json) { Dash.save(getApplicationContext(), json); }
         @JavascriptInterface public void appReady() {
+            if (e) { engReady = true; return; }
             if (d) {
                 if (dready) return; dready = true;
                 dweb.post(() -> dweb.evaluateJavascript("(function(){var f=document.querySelector('iframe');if(f&&f.contentWindow)f.contentWindow.postMessage({lumenDash:1},'*')})()", null));
@@ -282,7 +315,7 @@ public class Bubble extends Service {
         }
         @JavascriptInterface public void setCanBack(boolean b) {}
         @JavascriptInterface public void haptic() { WebView w = d ? dweb : web; if (w != null) w.post(() -> w.performHapticFeedback(android.view.HapticFeedbackConstants.KEYBOARD_TAP)); }
-        @JavascriptInterface public void exitApp() { if (d) dweb.post(Bubble.this::closeDash); else web.post(Bubble.this::togglePanel); }
+        @JavascriptInterface public void exitApp() { if (e) return; if (d && dweb != null) dweb.post(Bubble.this::closeDash); else if (web != null) web.post(Bubble.this::togglePanel); }
         @JavascriptInterface public void scheduleNotifications(String json) { Notif.save(getApplicationContext(), json == null ? "[]" : json); }
         @JavascriptInterface public void notifyNow(String title, String text, String kind) { }
         @JavascriptInterface public String takeActions() { return "[]"; }
@@ -297,6 +330,8 @@ public class Bubble extends Service {
         try { if (handle != null) wm.removeView(handle); } catch (Exception ignored) {}
         if (web != null) web.destroy();
         if (dweb != null) dweb.destroy();
+        try { if (eng != null) { wm.removeView(eng); eng.destroy(); } } catch (Exception ignored) {}
+        Dash.engine = null;
         super.onDestroy();
     }
 }

@@ -31,6 +31,11 @@ public class Dash {
     static final int ACC = Color.parseColor("#7FD4FF"), ACC2 = Color.parseColor("#7FD4FF"), FG = Color.parseColor("#F2F7FF"), MUTED = Color.parseColor("#8FA6C4"),
             PANEL = Color.parseColor("#B30C1A30"), FIELD = Color.parseColor("#990A1628"), EDGE = Color.parseColor("#4D78A8"), INK = Color.parseColor("#06101F");
     interface Close { void close(); }
+    interface Engine { void ask(String id, String q, String mode); boolean ready(); }
+    interface Answer { void partial(String text); void done(String text); }
+    static Engine engine; static java.util.Map<String, Answer> waiting = new java.util.HashMap<>();
+    static void onPartial(String id, String t) { Answer a = waiting.get(id); if (a != null) a.partial(t); }
+    static void onDone(String id, String t) { Answer a = waiting.remove(id); if (a != null) a.done(t); }
 
     /* Lumen schickt die Daten (7 Tage) – hier gespeichert, damit das Dashboard sofort und ohne Internet da ist */
     static void save(Context c, String json) { c.getSharedPreferences(Notif.PREF, 0).edit().putString("dash", json == null ? "{}" : json).apply(); }
@@ -110,22 +115,9 @@ public class Dash {
         }
     }
 
-    View build() {
-        SharedPreferences p = c.getSharedPreferences(Notif.PREF, 0);
-        JSONObject D; try { D = new JSONObject(p.getString("dash", "{}")); } catch (Exception e) { D = new JSONObject(); }
-        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(new Date());
-        Calendar tc = Calendar.getInstance(); tc.add(Calendar.DATE, 1);
-        String tomorrow = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(tc.getTime());
-        String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
-
-        ScrollView sv = new ScrollView(c);
-        sv.setFillViewport(true);
-        sv.setVerticalScrollBarEnabled(false);
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setPadding(dp(18), dp(14), dp(18), dp(28));
-        sv.addView(col);
-
+    private View header() {
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        JSONObject D; try { D = new JSONObject(c.getSharedPreferences(Notif.PREF, 0).getString("dash", "{}")); } catch (Exception e) { D = new JSONObject(); }
         /* Kopf: Uhr links, Tag/Datum daneben, Akku rechts */
         LinearLayout head = new LinearLayout(c); head.setGravity(Gravity.CENTER_VERTICAL); head.setPadding(0, dp(6), dp(44), 0);
         TextClock clock = new TextClock(c);
@@ -148,6 +140,363 @@ public class Dash {
         String nm = D.optString("name", "");
         TextView greet = tv(gr + (nm.isEmpty() ? "" : ", " + nm), 15, ACC, false);
         col.addView(greet, lp(-1, -2, 2));
+
+        return col;
+    }
+
+
+    /* ===== Gerüst: Kopf, Tabs, Inhalt, schwebender Knopf ===== */
+    private android.widget.FrameLayout body; private final java.util.List<TextView> tabViews = new java.util.ArrayList<>(); private String tab = "start";
+    View build() {
+        tab = c.getSharedPreferences(Notif.PREF, 0).getString("dashtab", "start");
+        android.widget.FrameLayout root = new android.widget.FrameLayout(c);
+        LinearLayout outer = new LinearLayout(c); outer.setOrientation(LinearLayout.VERTICAL); outer.setPadding(dp(18), dp(10), dp(18), 0);
+        outer.addView(header());
+        LinearLayout tabs = new LinearLayout(c);
+        String[][] T = {{"start", "Start"}, {"ki", "KI"}, {"strategie", "Strategie"}, {"logik", "Logik"}};
+        for (String[] t : T) {
+            TextView b = tv(t[1], 15, FG, false); b.setTag(t[0]); b.setGravity(Gravity.CENTER); b.setPadding(dp(14), dp(9), dp(14), dp(9));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, -2); bl.rightMargin = dp(8);
+            b.setOnClickListener(v -> switchTab((String) v.getTag()));
+            tabViews.add(b); tabs.addView(b, bl);
+        }
+        HorizontalScrollView ts = new HorizontalScrollView(c); ts.setHorizontalScrollBarEnabled(false); ts.addView(tabs);
+        outer.addView(ts, lp(-1, -2, 14));
+        body = new android.widget.FrameLayout(c);
+        LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, 0, 1); bp.topMargin = dp(12);
+        outer.addView(body, bp);
+        root.addView(outer, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        /* runder Knopf unten rechts: Assistent-Overlay */
+        android.widget.FrameLayout fab = new android.widget.FrameLayout(c);
+        GradientDrawable ring = new GradientDrawable(); ring.setShape(GradientDrawable.OVAL); ring.setColor(Color.parseColor("#990A1628")); ring.setStroke(dp(2), Color.parseColor("#557FD4FF"));
+        fab.setBackground(ring);
+        View dot = new View(c); GradientDrawable dd = new GradientDrawable(); dd.setShape(GradientDrawable.OVAL); dd.setColor(ACC); dd.setStroke(dp(3), Color.WHITE); dot.setBackground(dd);
+        fab.addView(dot, new android.widget.FrameLayout.LayoutParams(dp(42), dp(42), Gravity.CENTER));
+        android.widget.FrameLayout.LayoutParams fl = new android.widget.FrameLayout.LayoutParams(dp(62), dp(62), Gravity.BOTTOM | Gravity.END); fl.rightMargin = dp(18); fl.bottomMargin = dp(18);
+        fab.setOnClickListener(v -> { c.startService(new Intent(c, Bubble.class).setAction("bubble")); close.close(); });
+        android.animation.ObjectAnimator br = android.animation.ObjectAnimator.ofPropertyValuesHolder(dot, android.animation.PropertyValuesHolder.ofFloat("scaleX", 1f, 1.08f), android.animation.PropertyValuesHolder.ofFloat("scaleY", 1f, 1.08f));
+        br.setDuration(1600); br.setRepeatCount(android.animation.ValueAnimator.INFINITE); br.setRepeatMode(android.animation.ValueAnimator.REVERSE);
+        fab.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { br.start(); } public void onViewDetachedFromWindow(View v) { br.cancel(); } });
+        root.addView(fab, fl);
+        switchTab(tab);
+        return root;
+    }
+
+    private void switchTab(String t) {
+        tab = t; c.getSharedPreferences(Notif.PREF, 0).edit().putString("dashtab", t).apply();
+        for (TextView b : tabViews) { boolean on = t.equals(b.getTag()); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); b.setTextColor(on ? INK : FG); }
+        View v = "ki".equals(t) ? buildKI() : "strategie".equals(t) ? buildStrat() : "logik".equals(t) ? buildLogik() : buildStart();
+        body.removeAllViews(); body.addView(v, new android.widget.FrameLayout.LayoutParams(-1, -1));
+        v.setAlpha(0f); v.setTranslationX(dp(24)); v.animate().alpha(1f).translationX(0).setDuration(260).setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
+    }
+
+    private ScrollView scroll(LinearLayout col) { ScrollView sv = new ScrollView(c); sv.setVerticalScrollBarEnabled(false); col.setPadding(0, dp(2), 0, dp(96)); sv.addView(col); return sv; }
+    private LinearLayout panel(String title) {
+        LinearLayout p = new LinearLayout(c); p.setOrientation(LinearLayout.VERTICAL); p.setPadding(dp(16), dp(14), dp(16), dp(16)); p.setBackground(cut(PANEL, EDGE, 16));
+        if (title != null) { TextView h = tv(title, 15, ACC, false); h.setLetterSpacing(0.16f); p.addView(h); }
+        return p;
+    }
+    private TextView chip(String s, boolean on) { TextView b = tv(s, 15, on ? INK : FG, false); b.setPadding(dp(14), dp(9), dp(14), dp(9)); b.setBackground(on ? box(ACC, ACC) : box(FIELD, EDGE)); return b; }
+    private TextView bigBtn(String s) { TextView b = tv(s, 16, INK, true); b.setGravity(Gravity.CENTER); b.setPadding(0, dp(13), 0, dp(13)); b.setBackground(cut(ACC, 0, 12)); return b; }
+    private EditText field(String hint, boolean multi) {
+        EditText e = new EditText(c); e.setHint(hint); e.setHintTextColor(MUTED); e.setTextColor(FG); e.setTextSize(15); e.setBackground(box(FIELD, EDGE)); e.setPadding(dp(14), dp(12), dp(14), dp(12));
+        if (!multi) e.setSingleLine(true); else { e.setMinLines(2); e.setMaxLines(5); e.setGravity(Gravity.TOP); }
+        return e;
+    }
+    private LinearLayout row() { LinearLayout r = new LinearLayout(c); r.setGravity(Gravity.CENTER_VERTICAL); return r; }
+    private LinearLayout.LayoutParams wrapR(int right) { LinearLayout.LayoutParams l = new LinearLayout.LayoutParams(-2, -2); l.rightMargin = dp(right); return l; }
+
+    /* ===== KI: direkt im Dashboard antworten ===== */
+    private View buildKI() {
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout p = panel("FRAG DEINE KI");
+        EditText q = field("Was möchtest du wissen?", true);
+        p.addView(q, lp(-1, -2, 12));
+        LinearLayout r = row();
+        String[][] quick = {{"Plan meinen Tag", "Plan meinen heutigen Tag anhand meiner Termine – kurz und konkret."}, {"Motivier mich", "Gib mir einen kurzen, ehrlichen Motivationsschub für das, was heute ansteht."}, {"Was steht an?", "Was steht heute und morgen an? Fass es kurz zusammen."}};
+        HorizontalScrollView hs = new HorizontalScrollView(c); hs.setHorizontalScrollBarEnabled(false); hs.addView(r);
+        p.addView(hs, lp(-1, -2, 10));
+        TextView ans = tv("", 15, FG, false); ans.setLineSpacing(0, 1.25f); ans.setTextIsSelectable(true);
+        LinearLayout ap = panel("ANTWORT"); ap.addView(ans, lp(-1, -2, 8)); ap.setVisibility(View.GONE);
+        LinearLayout acts = row(); TextView toNote = chip("+ Notiz", false), toChat = chip("Im Chat weiter", false), toRem = chip("+ Erinnerung", false);
+        acts.addView(toNote, wrapR(8)); acts.addView(toChat, wrapR(8)); acts.addView(toRem, wrapR(0));
+        ap.addView(acts, lp(-1, -2, 12));
+        TextView go = bigBtn("✦  Claude fragen");
+        String[] lastQ = {""};
+        Runnable ask = () -> {
+            String s = q.getText().toString().trim(); if (s.isEmpty()) return; hideKb(q); lastQ[0] = s;
+            ap.setVisibility(View.VISIBLE); ans.setText("…"); ans.setAlpha(0.6f);
+            if (engine == null || !engine.ready()) { ans.setText("Die KI startet noch im Hintergrund – einen Moment, dann nochmal tippen. (Dafür muss Lumen einmal bei Claude angemeldet sein.)"); ans.setAlpha(1f); return; }
+            String id = "q" + System.currentTimeMillis();
+            waiting.put(id, new Answer() {
+                public void partial(String t) { ans.post(() -> { ans.setAlpha(1f); ans.setText(clean(t)); }); }
+                public void done(String t) { ans.post(() -> { ans.setAlpha(1f); ans.setText(clean(t)); ans.setScaleX(.98f); ans.setScaleY(.98f); ans.animate().scaleX(1f).scaleY(1f).setDuration(180).start(); }); }
+            });
+            engine.ask(id, s, "ki");
+        };
+        for (String[] k : quick) { TextView ch = chip(k[0], false); ch.setOnClickListener(v -> { q.setText(k[1]); ask.run(); }); r.addView(ch, wrapR(8)); }
+        go.setOnClickListener(v -> ask.run());
+        p.addView(go, lp(-1, -2, 14));
+        toNote.setOnClickListener(v -> { try { Notif.queue(c, "note", null, new JSONObject().put("title", lastQ[0].length() > 60 ? lastQ[0].substring(0, 60) + "…" : lastQ[0]).put("md", ans.getText().toString()).toString()); } catch (Exception ignored) {} Toast.makeText(c, "✎ Wird als Notiz gespeichert", Toast.LENGTH_SHORT).show(); });
+        toChat.setOnClickListener(v -> open("tutor", lastQ[0]));
+        toRem.setOnClickListener(v -> { switchTab("start"); });
+        col.addView(p);
+        col.addView(ap, lp(-1, -2, 12));
+        col.addView(focusPanel(), lp(-1, -2, 12));
+        return scroll(col);
+    }
+    private static String clean(String t) { return t == null ? "" : t.replaceAll("\\*\\*|__|`|#+ ", "").replaceAll("\\$([^$]+)\\$", "$1").trim(); }
+
+    /* ===== Fokus-Timer (25 Min.) ===== */
+    private View focusPanel() {
+        SharedPreferences sp = c.getSharedPreferences(Notif.PREF, 0);
+        LinearLayout p = panel("FOKUS · TIEFE ARBEIT");
+        TextView big = tv("25:00", 46, FG, false); big.setTypeface(Typeface.create("sans-serif-light", Typeface.NORMAL)); big.setShadowLayer(dp(10), 0, 0, Color.parseColor("#997FD4FF"));
+        p.addView(big, lp(-1, -2, 6));
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(new Date());
+        TextView sub = tv("Heute: " + (today.equals(sp.getString("fday", "")) ? sp.getInt("fcount", 0) : 0) + " Sitzungen", 14, MUTED, false); p.addView(sub);
+        android.widget.ProgressBar bar = new android.widget.ProgressBar(c, null, android.R.attr.progressBarStyleHorizontal); bar.setMax(1000);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC)); bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(Color.parseColor("#33FFFFFF")));
+        p.addView(bar, lp(-1, dp(6), 12));
+        LinearLayout r = row(); TextView st = chip("Start", true), rs = chip("Zurücksetzen", false), m5 = chip("5 Min. Pause", false);
+        r.addView(st, wrapR(8)); r.addView(m5, wrapR(8)); r.addView(rs, wrapR(0)); p.addView(r, lp(-1, -2, 12));
+        Runnable[] tick = new Runnable[1];
+        Runnable paint = () -> {
+            long end = sp.getLong("fend", 0), left = sp.getLong("fleft", 25 * 60000L), total = sp.getLong("ftotal", 25 * 60000L);
+            long rem = end > 0 ? Math.max(0, end - System.currentTimeMillis()) : left;
+            big.setText(String.format(Locale.GERMANY, "%02d:%02d", rem / 60000, (rem / 1000) % 60));
+            bar.setProgress((int) (1000 - rem * 1000 / Math.max(1, total)));
+            st.setText(end > 0 ? "Pause" : (rem < total ? "Weiter" : "Start"));
+            if (end > 0 && rem == 0) {
+                int n = today.equals(sp.getString("fday", "")) ? sp.getInt("fcount", 0) : 0;
+                sp.edit().putLong("fend", 0).putLong("fleft", 25 * 60000L).putLong("ftotal", 25 * 60000L).putString("fday", today).putInt("fcount", n + 1).apply();
+                sub.setText("Heute: " + (n + 1) + " Sitzungen");
+                Toast.makeText(c, "✓ Fokus-Sitzung geschafft!", Toast.LENGTH_LONG).show();
+            }
+        };
+        tick[0] = () -> { paint.run(); if (big.isAttachedToWindow()) big.postDelayed(tick[0], 1000); };
+        big.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() { public void onViewAttachedToWindow(View v) { big.post(tick[0]); } public void onViewDetachedFromWindow(View v) { big.removeCallbacks(tick[0]); } });
+        st.setOnClickListener(v -> {
+            long end = sp.getLong("fend", 0);
+            if (end > 0) sp.edit().putLong("fleft", Math.max(0, end - System.currentTimeMillis())).putLong("fend", 0).apply();
+            else { long left = sp.getLong("fleft", 25 * 60000L); long at = System.currentTimeMillis() + left; sp.edit().putLong("fend", at).apply(); scheduleFocusEnd(at); }
+            paint.run();
+        });
+        rs.setOnClickListener(v -> { sp.edit().putLong("fend", 0).putLong("fleft", 25 * 60000L).putLong("ftotal", 25 * 60000L).apply(); paint.run(); });
+        m5.setOnClickListener(v -> { long at = System.currentTimeMillis() + 5 * 60000L; sp.edit().putLong("ftotal", 5 * 60000L).putLong("fleft", 5 * 60000L).putLong("fend", at).apply(); scheduleFocusEnd(at); paint.run(); });
+        paint.run();
+        return p;
+    }
+    private void scheduleFocusEnd(long at) {
+        try {
+            android.app.AlarmManager am = (android.app.AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
+            Intent t = new Intent(c, Notif.class).setAction("de.lesesaal.app.NOTIFY.focus").putExtra("t", "✓ Fokus-Zeit vorbei").putExtra("x", "Stark! Kurz durchatmen – oder gleich die nächste Runde.").putExtra("kind", "pro").putExtra("rid", "");
+            android.app.PendingIntent pi = android.app.PendingIntent.getBroadcast(c, 6998, t, android.app.PendingIntent.FLAG_UPDATE_CURRENT | android.app.PendingIntent.FLAG_IMMUTABLE);
+            if (android.os.Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms()) am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi); else am.setAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, at, pi);
+        } catch (Exception ignored) {}
+    }
+
+    /* ===== Strategie: Implikations-Karte mit Erwartungswert ===== */
+    static class Opt { String name; int p, gain, loss; Opt(String n, int p, int g, int l) { name = n; this.p = p; gain = g; loss = l; } double ev() { return p / 100.0 * gain - (1 - p / 100.0) * loss; } }
+    private java.util.List<Opt> loadOpts() {
+        java.util.List<Opt> L = new java.util.ArrayList<>();
+        try { JSONArray a = new JSONArray(c.getSharedPreferences(Notif.PREF, 0).getString("strat", "")); for (int i = 0; i < a.length(); i++) { JSONObject o = a.getJSONObject(i); L.add(new Opt(o.optString("n"), o.optInt("p"), o.optInt("g"), o.optInt("l"))); } } catch (Exception ignored) {}
+        if (L.isEmpty()) { L.add(new Opt("Ohne Gehalt starten", 90, 40, 20)); L.add(new Opt("Erst Kunden finden", 29, 150, 10)); }
+        return L;
+    }
+    private void saveOpts(java.util.List<Opt> L, String goal) {
+        JSONArray a = new JSONArray(); try { for (Opt o : L) a.put(new JSONObject().put("n", o.name).put("p", o.p).put("g", o.gain).put("l", o.loss)); } catch (Exception ignored) {}
+        c.getSharedPreferences(Notif.PREF, 0).edit().putString("strat", a.toString()).putString("stratgoal", goal).apply();
+    }
+    class MapView extends View {
+        java.util.List<Opt> L; String goal; float anim = 0f;
+        final android.graphics.Paint line = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), txt = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), small = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG), fill = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        MapView(java.util.List<Opt> L, String goal) { super(c); this.L = L; this.goal = goal; line.setStyle(android.graphics.Paint.Style.STROKE); txt.setColor(FG); txt.setTextSize(dp(13)); txt.setTextAlign(android.graphics.Paint.Align.CENTER); small.setColor(ACC); small.setTextSize(dp(11)); small.setTextAlign(android.graphics.Paint.Align.CENTER);
+            android.animation.ValueAnimator va = android.animation.ValueAnimator.ofFloat(0f, 1f); va.setDuration(700); va.setInterpolator(new android.view.animation.DecelerateInterpolator()); va.addUpdateListener(x -> { anim = (float) x.getAnimatedValue(); invalidate(); }); post(va::start); }
+        private void node(android.graphics.Canvas cv, float cx, float cy, String t, String s, boolean hi) {
+            float w = Math.min(getWidth() * 0.44f, Math.max(txt.measureText(t), small.measureText(s)) + dp(22)), h = dp(40);
+            fill.setColor(Color.parseColor("#E60A1628")); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, fill);
+            line.setColor(hi ? ACC : Color.parseColor("#4D78A8")); line.setStrokeWidth(dp(hi ? 2 : 1.3f)); cv.drawRect(cx - w / 2, cy - h / 2, cx + w / 2, cy + h / 2, line);
+            String tt = t; while (txt.measureText(tt) > w - dp(12) && tt.length() > 4) tt = tt.substring(0, tt.length() - 2) + "…";
+            cv.drawText(tt, cx, cy - dp(2), txt); cv.drawText(s, cx, cy + dp(13), small);
+        }
+        @Override protected void onDraw(android.graphics.Canvas cv) {
+            float W = getWidth(), H = getHeight(); int n = L.size(); if (n == 0) return;
+            int best = 0; for (int i = 1; i < n; i++) if (L.get(i).ev() > L.get(best).ev()) best = i;
+            float ry = dp(28), oy = H * 0.5f, gy = H - dp(28);
+            for (int i = 0; i < n; i++) {
+                float ox = W * (i + 1) / (n + 1);
+                Opt o = L.get(i); boolean hi = i == best;
+                line.setColor(hi ? ACC : Color.parseColor("#5B86B4")); line.setStrokeWidth(dp(hi ? 3.2f : 1.8f) * (0.3f + 0.7f * o.p / 100f) + dp(1));
+                android.graphics.Path pa = new android.graphics.Path(); pa.moveTo(W / 2, ry + dp(20)); pa.cubicTo(W / 2, (ry + oy) / 2, ox, (ry + oy) / 2, ox, oy - dp(20));
+                android.graphics.Path pb = new android.graphics.Path(); pb.moveTo(ox, oy + dp(20)); pb.cubicTo(ox, (oy + gy) / 2, W / 2, (oy + gy) / 2, W / 2, gy - dp(20));
+                android.graphics.PathMeasure pm = new android.graphics.PathMeasure(pa, false); android.graphics.Path seg = new android.graphics.Path(); pm.getSegment(0, pm.getLength() * Math.min(1f, anim * 2), seg, true); cv.drawPath(seg, line);
+                pm = new android.graphics.PathMeasure(pb, false); seg = new android.graphics.Path(); pm.getSegment(0, pm.getLength() * Math.max(0f, anim * 2 - 1), seg, true); cv.drawPath(seg, line);
+            }
+            if (n >= 2) { android.graphics.Paint d = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG); d.setColor(Color.parseColor("#F0607A")); d.setStyle(android.graphics.Paint.Style.STROKE); d.setStrokeWidth(dp(1.6f)); d.setPathEffect(new android.graphics.DashPathEffect(new float[]{dp(5), dp(4)}, 0)); d.setAlpha((int) (255 * anim));
+                cv.drawLine(W / (n + 1), oy + dp(26), W * n / (n + 1), oy + dp(26), d); }
+            node(cv, W / 2, ry, goal, "100 %", false);
+            for (int i = 0; i < n; i++) { Opt o = L.get(i); node(cv, W * (i + 1) / (n + 1), oy, o.name, o.p + " %", i == best); }
+            Opt b = L.get(best); node(cv, W / 2, gy, "Ergebnis", String.format(Locale.GERMANY, "EW %+.1f", b.ev()), true);
+        }
+    }
+    private View buildStrat() {
+        SharedPreferences sp = c.getSharedPreferences(Notif.PREF, 0);
+        java.util.List<Opt> L = loadOpts(); String[] goal = {sp.getString("stratgoal", "Startup gründen")};
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout p = panel("IMPLIKATIONS-KARTE");
+        EditText g = field("Entscheidung / Ziel", false); g.setText(goal[0]); p.addView(g, lp(-1, -2, 10));
+        MapView mv = new MapView(L, goal[0]); p.addView(mv, lp(-1, dp(300), 10));
+        LinearLayout ev = panel("AUSWERTUNG"); TextView evBig = tv("", 34, FG, false); evBig.setShadowLayer(dp(8), 0, 0, Color.parseColor("#667FD4FF")); TextView evSub = tv("", 14, MUTED, false);
+        ev.addView(tv("Erwartungswert der besten Option", 15, FG, false), lp(-1, -2, 6)); ev.addView(evBig); ev.addView(evSub);
+        Runnable recalc = () -> {
+            mv.goal = goal[0]; mv.invalidate();
+            int best = 0; for (int i = 1; i < L.size(); i++) if (L.get(i).ev() > L.get(best).ev()) best = i;
+            Opt b = L.get(best); evBig.setText(String.format(Locale.GERMANY, "%+.1f", b.ev()));
+            /* größter Hebel: welche Größe der besten Option verändert den EW am meisten (+10 %) */
+            double dp_ = (b.gain + b.loss) * 0.10, dg = b.p / 100.0 * b.gain * 0.10, dl = (1 - b.p / 100.0) * b.loss * 0.10;
+            String lever = dp_ >= dg && dp_ >= dl ? "Wahrscheinlichkeit erhöhen" : dg >= dl ? "Gewinn vergrößern" : "Verlust begrenzen";
+            evSub.setText("Beste Option: " + b.name + " · Größter Hebel: " + lever);
+            saveOpts(L, goal[0]);
+        };
+        g.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence a, int b, int x, int d) {} public void onTextChanged(CharSequence a, int b, int x, int d) {} public void afterTextChanged(android.text.Editable e) { goal[0] = e.toString(); recalc.run(); } });
+        LinearLayout edits = new LinearLayout(c); edits.setOrientation(LinearLayout.VERTICAL);
+        Runnable[] rebuild = new Runnable[1];
+        rebuild[0] = () -> {
+            edits.removeAllViews();
+            for (int i = 0; i < L.size(); i++) {
+                Opt o = L.get(i); LinearLayout op = panel(null);
+                EditText nm = field("Option", false); nm.setText(o.name); op.addView(nm);
+                nm.addTextChangedListener(new android.text.TextWatcher() { public void beforeTextChanged(CharSequence a, int b, int x, int d) {} public void onTextChanged(CharSequence a, int b, int x, int d) {} public void afterTextChanged(android.text.Editable e) { o.name = e.toString(); recalc.run(); } });
+                String[][] sl = {{"Erfolgswahrscheinlichkeit", "p", "100"}, {"Gewinn bei Erfolg", "g", "200"}, {"Verlust bei Misserfolg", "l", "200"}};
+                for (String[] q : sl) {
+                    TextView lab = tv("", 13, MUTED, false); op.addView(lab, lp(-1, -2, 10));
+                    android.widget.SeekBar sb = new android.widget.SeekBar(c); sb.setMax(Integer.parseInt(q[2]));
+                    sb.setProgressTintList(android.content.res.ColorStateList.valueOf(ACC)); sb.setThumbTintList(android.content.res.ColorStateList.valueOf(ACC));
+                    int val = "p".equals(q[1]) ? o.p : "g".equals(q[1]) ? o.gain : o.loss; sb.setProgress(val);
+                    lab.setText(q[0] + ": " + val + ("p".equals(q[1]) ? " %" : ""));
+                    sb.setOnSeekBarChangeListener(new android.widget.SeekBar.OnSeekBarChangeListener() {
+                        public void onProgressChanged(android.widget.SeekBar s, int v, boolean u) { if ("p".equals(q[1])) o.p = v; else if ("g".equals(q[1])) o.gain = v; else o.loss = v; lab.setText(q[0] + ": " + v + ("p".equals(q[1]) ? " %" : "")); recalc.run(); }
+                        public void onStartTrackingTouch(android.widget.SeekBar s) {} public void onStopTrackingTouch(android.widget.SeekBar s) {} });
+                    op.addView(sb, lp(-1, -2, 2));
+                }
+                if (L.size() > 2) { TextView del = chip("Option entfernen", false); int idx = i; del.setOnClickListener(v -> { L.remove(idx); rebuild[0].run(); mv.L = L; recalc.run(); }); op.addView(del, lp(-2, -2, 10)); }
+                edits.addView(op, lp(-1, -2, 10));
+            }
+        };
+        rebuild[0].run();
+        LinearLayout btns = row(); TextView add = chip("+ Option", true), askAi = chip("✦ Ist das zu optimistisch?", false);
+        btns.addView(add, wrapR(8)); btns.addView(askAi, wrapR(0));
+        add.setOnClickListener(v -> { if (L.size() >= 4) return; L.add(new Opt("Neue Option", 50, 50, 20)); rebuild[0].run(); mv.L = L; recalc.run(); });
+        TextView aiAns = tv("", 14, FG, false); aiAns.setLineSpacing(0, 1.2f);
+        askAi.setOnClickListener(v -> {
+            StringBuilder b = new StringBuilder("Meine Implikations-Karte: Ziel „" + goal[0] + "“. Optionen: ");
+            for (Opt o : L) b.append(o.name).append(" (p=").append(o.p).append("%, Gewinn ").append(o.gain).append(", Verlust ").append(o.loss).append(String.format(Locale.GERMANY, ", EW %+.1f", o.ev())).append("); ");
+            b.append("Ist die Karte zu optimistisch? Was übersehe ich, und was ist der größte Hebel?");
+            aiAns.setText("…");
+            if (engine == null || !engine.ready()) { aiAns.setText("Die KI startet noch – gleich nochmal tippen."); return; }
+            String id = "s" + System.currentTimeMillis();
+            waiting.put(id, new Answer() { public void partial(String t) { aiAns.post(() -> aiAns.setText(clean(t))); } public void done(String t) { aiAns.post(() -> aiAns.setText(clean(t))); } });
+            engine.ask(id, b.toString(), "strategie");
+        });
+        col.addView(p); col.addView(ev, lp(-1, -2, 12)); col.addView(btns, lp(-1, -2, 12)); col.addView(aiAns, lp(-1, -2, 10)); col.addView(edits, lp(-1, -2, 6));
+        recalc.run();
+        return scroll(col);
+    }
+
+    /* ===== Logik: Wahrheitstafel & Argumentprüfer (läuft komplett auf dem Handy) ===== */
+    static class LP { final String s; int i = 0; LP(String s) { this.s = s.replaceAll("\\s+", ""); }
+        interface F { boolean ev(java.util.Map<Character, Boolean> v); }
+        java.util.Set<Character> vars = new java.util.TreeSet<>();
+        F parse() { F f = iff(); if (i < s.length()) throw new RuntimeException("Unerwartet: " + s.charAt(i)); return f; }
+        boolean eat(String... ops) { for (String o : ops) if (s.startsWith(o, i)) { i += o.length(); return true; } return false; }
+        F iff() { F a = imp(); while (eat("↔", "<->", "<=>")) { F l = a, r = imp(); a = v -> l.ev(v) == r.ev(v); } return a; }
+        F imp() { F a = or(); if (eat("→", "->", "=>")) { F l = a, r = imp(); return v -> !l.ev(v) || r.ev(v); } return a; }
+        F or() { F a = and(); while (eat("∨", "v", "|", "||")) { F l = a, r = and(); a = v -> l.ev(v) || r.ev(v); } return a; }
+        F and() { F a = not(); while (eat("∧", "&", "&&", "^")) { F l = a, r = not(); a = v -> l.ev(v) && r.ev(v); } return a; }
+        F not() { if (eat("¬", "~", "!", "-")) { F x = not(); return v -> !x.ev(v); } return atom(); }
+        F atom() {
+            if (eat("(")) { F f = iff(); if (!eat(")")) throw new RuntimeException("Klammer fehlt"); return f; }
+            if (eat("⊤", "1", "T")) return v -> true; if (eat("⊥", "0", "F")) return v -> false;
+            if (i < s.length() && Character.isLetter(s.charAt(i)) && s.charAt(i) != 'v') { char ch = Character.toLowerCase(s.charAt(i++)); vars.add(ch); return v -> v.get(ch); }
+            throw new RuntimeException(i < s.length() ? "Unerwartet: " + s.charAt(i) : "Ausdruck unvollständig");
+        }
+    }
+    private View buildLogik() {
+        LinearLayout col = new LinearLayout(c); col.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout p = panel("WAHRHEITSTAFEL & ARGUMENTE");
+        p.addView(tv("Formel, z. B. (p → q) ∧ p → q – oder ein Argument: p → q ; p ⊢ q", 13, MUTED, false), lp(-1, -2, 8));
+        EditText f = field("(p → q) ∧ p → q", false); f.setText(c.getSharedPreferences(Notif.PREF, 0).getString("logf", "(p → q) ∧ p → q"));
+        f.setTextSize(18); p.addView(f, lp(-1, -2, 10));
+        GridLayout keys = new GridLayout(c); keys.setColumnCount(6);
+        String[] K = {"¬", "∧", "∨", "→", "↔", "⊢", "p", "q", "r", "(", ")", ";"};
+        int kw = (c.getResources().getDisplayMetrics().widthPixels - dp(36) - dp(32) - dp(30)) / 6;
+        for (String k : K) { TextView b = chip(k, false); b.setGravity(Gravity.CENTER); b.setTextSize(17); GridLayout.LayoutParams gp = new GridLayout.LayoutParams(); gp.width = kw; gp.setMargins(dp(2), dp(3), dp(2), dp(3));
+            b.setOnClickListener(v -> { int st = Math.max(0, f.getSelectionStart()); f.getText().insert(st, " ".equals(k) ? k : (k.length() == 1 && "¬()pqr".contains(k) ? k : " " + k + " ")); }); keys.addView(b, gp); }
+        p.addView(keys, lp(-1, -2, 8));
+        TextView go = bigBtn("Prüfen"); p.addView(go, lp(-1, -2, 12));
+        LinearLayout res = panel("ERGEBNIS"); TextView verdict = tv("", 20, FG, true); TextView why = tv("", 13, MUTED, false);
+        res.addView(verdict, lp(-1, -2, 6)); res.addView(why, lp(-1, -2, 2));
+        GridLayout table = new GridLayout(c); res.addView(table, lp(-1, -2, 12));
+        TextView ai = chip("✦ Erklär mir das", false); res.addView(ai, lp(-2, -2, 12));
+        TextView aiAns = tv("", 14, FG, false); aiAns.setLineSpacing(0, 1.2f); res.addView(aiAns, lp(-1, -2, 8));
+        res.setVisibility(View.GONE);
+        Runnable run = () -> {
+            String src = f.getText().toString().trim(); if (src.isEmpty()) return; hideKb(f); c.getSharedPreferences(Notif.PREF, 0).edit().putString("logf", src).apply();
+            res.setVisibility(View.VISIBLE); table.removeAllViews(); aiAns.setText("");
+            try {
+                boolean arg = src.contains("⊢") || src.contains("|-");
+                String[] parts = src.split("⊢|\\|-"); java.util.List<LP.F> prem = new java.util.ArrayList<>(); LP.F concl; java.util.Set<Character> vars = new java.util.TreeSet<>();
+                java.util.List<String> heads = new java.util.ArrayList<>();
+                if (arg) { for (String ps : parts[0].split(";")) { if (ps.trim().isEmpty()) continue; LP lp1 = new LP(ps); prem.add(lp1.parse()); vars.addAll(lp1.vars); heads.add(ps.trim()); } LP lc = new LP(parts.length > 1 ? parts[1] : ""); concl = lc.parse(); vars.addAll(lc.vars); heads.add(parts[1].trim()); }
+                else { LP l = new LP(src); concl = l.parse(); vars.addAll(l.vars); heads.add(src); }
+                java.util.List<Character> V = new java.util.ArrayList<>(vars); if (V.size() > 5) throw new RuntimeException("Höchstens 5 Variablen");
+                int cols = V.size() + heads.size(); table.setColumnCount(cols);
+                for (Character ch : V) cell(table, String.valueOf(ch), ACC, true);
+                for (String h : heads) cell(table, h.length() > 12 ? h.substring(0, 11) + "…" : h, ACC, true);
+                int rows = 1 << V.size(), trues = 0; boolean valid = true; String counter = null;
+                for (int r = 0; r < rows; r++) {
+                    java.util.Map<Character, Boolean> m = new java.util.HashMap<>();
+                    for (int k = 0; k < V.size(); k++) m.put(V.get(k), ((r >> (V.size() - 1 - k)) & 1) == 0);
+                    for (Character ch : V) cell(table, m.get(ch) ? "W" : "F", FG, false);
+                    boolean allP = true; for (LP.F pf : prem) { boolean b = pf.ev(m); allP &= b; cell(table, b ? "W" : "F", b ? FG : MUTED, false); }
+                    boolean cv = concl.ev(m); if (cv) trues++;
+                    boolean bad = arg && allP && !cv; if (bad) { valid = false; if (counter == null) { StringBuilder sb = new StringBuilder(); for (Character ch : V) sb.append(ch).append("=").append(m.get(ch) ? "W " : "F "); counter = sb.toString().trim(); } }
+                    cell(table, cv ? "W" : "F", bad ? Color.parseColor("#F0607A") : (cv ? ACC : MUTED), true);
+                }
+                if (arg) { verdict.setText(valid ? "✓ Gültig" : "✗ Ungültig"); verdict.setTextColor(valid ? ACC : Color.parseColor("#F0607A")); why.setText(valid ? "In jeder Zeile, in der alle Prämissen wahr sind, ist auch die Konklusion wahr." : "Gegenbeispiel: " + counter + " – Prämissen wahr, Konklusion falsch."); }
+                else { boolean taut = trues == rows, contra = trues == 0; verdict.setText(taut ? "✓ Tautologie" : contra ? "✗ Widerspruch" : "◐ Erfüllbar (kontingent)"); verdict.setTextColor(taut ? ACC : contra ? Color.parseColor("#F0607A") : FG); why.setText(trues + " von " + rows + " Belegungen machen die Formel wahr."); }
+            } catch (Exception e) { verdict.setText("Formel nicht lesbar"); verdict.setTextColor(Color.parseColor("#F0607A")); why.setText(e.getMessage() == null ? "Prüfe Klammern und Operatoren." : e.getMessage()); }
+            res.setAlpha(0f); res.setTranslationY(dp(12)); res.animate().alpha(1f).translationY(0).setDuration(260).start();
+        };
+        go.setOnClickListener(v -> run.run());
+        ai.setOnClickListener(v -> {
+            aiAns.setText("…");
+            if (engine == null || !engine.ready()) { aiAns.setText("Die KI startet noch – gleich nochmal tippen."); return; }
+            String id = "l" + System.currentTimeMillis();
+            waiting.put(id, new Answer() { public void partial(String t) { aiAns.post(() -> aiAns.setText(clean(t))); } public void done(String t) { aiAns.post(() -> aiAns.setText(clean(t))); } });
+            engine.ask(id, "Erkläre kurz, warum gilt: " + f.getText() + " → " + verdict.getText() + ". " + why.getText(), "logik");
+        });
+        col.addView(p); col.addView(res, lp(-1, -2, 12));
+        return scroll(col);
+    }
+    private void cell(GridLayout g, String s, int col, boolean bold) { TextView t = tv(s, 13, col, bold); t.setPadding(dp(8), dp(5), dp(8), dp(5)); t.setGravity(Gravity.CENTER); t.setBackground(box(Color.TRANSPARENT, Color.parseColor("#334D78A8"))); g.addView(t); }
+
+    View buildStart() {
+        SharedPreferences p = c.getSharedPreferences(Notif.PREF, 0);
+        JSONObject D; try { D = new JSONObject(p.getString("dash", "{}")); } catch (Exception e) { D = new JSONObject(); }
+        String today = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(new Date());
+        Calendar tc = Calendar.getInstance(); tc.add(Calendar.DATE, 1);
+        String tomorrow = new SimpleDateFormat("yyyy-MM-dd", Locale.GERMANY).format(tc.getTime());
+        String now = new SimpleDateFormat("HH:mm", Locale.GERMANY).format(new Date());
+
+        ScrollView sv = new ScrollView(c);
+        sv.setFillViewport(true);
+        sv.setVerticalScrollBarEnabled(false);
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setPadding(dp(18), dp(4), dp(18), dp(90));
+        sv.addView(col);
 
         /* Jetzt / Als nächstes – live mit Fortschritt */
         live = new LinearLayout(c); live.setOrientation(LinearLayout.VERTICAL); live.setPadding(dp(14), dp(12), dp(14), dp(12));
