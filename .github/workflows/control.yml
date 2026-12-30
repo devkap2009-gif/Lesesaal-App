@@ -1,0 +1,32 @@
+name: AHAM Control APK
+on:
+  push:
+    branches: [ aham-control-center ]
+    paths-ignore: [ 'out/**' ]
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.7' }
+      - name: Build
+        run: |
+          mkdir -p out && rm -f out/*
+          set -o pipefail
+          gradle :app:assembleRelease --no-daemon 2>&1 | tail -60 | tee out/log.txt || echo FAILED >> out/log.txt
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          if [ -f app/build/outputs/apk/release/app-release-unsigned.apk ]; then
+            $BT/zipalign -f -p 4 app/build/outputs/apk/release/app-release-unsigned.apk out/unsigned.apk
+            cp $BT/lib/apksigner.jar out/
+            $BT/aapt2 dump badging out/unsigned.apk > out/badging.txt
+          fi
+      - name: Ergebnis ablegen
+        run: |
+          git config user.name github-actions
+          git config user.email github-actions@github.com
+          git add -f out && git commit -m "Build output" && git push
